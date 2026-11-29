@@ -477,6 +477,16 @@ export const frTranslationMapping: AppTranslationMapping = {
         restricted: 'Restreint',
       },
     },
+    workflow: {
+      name: 'Statut du workflow',
+      items: {
+        draft: 'Brouillon',
+        inReview: 'En cours de révision',
+        reviewed: 'Révisé',
+        published: 'Publié',
+        requestedChanges: 'Modifications demandées',
+      },
+    },
   },
   pageClassificationCodes: {
     t: 'Texte',

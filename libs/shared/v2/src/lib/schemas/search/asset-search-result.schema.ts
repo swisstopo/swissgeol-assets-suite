@@ -1,5 +1,6 @@
+import { WorkflowStatus } from '@swissgeol/ui-core';
 import { Expose, Transform, Type } from 'class-transformer';
-import { IsArray, IsBoolean, IsEnum, IsNumber, IsString, ValidateNested } from 'class-validator';
+import { IsArray, IsBoolean, IsEnum, IsNumber, IsOptional, IsString, ValidateNested } from 'class-validator';
 import { AssetId } from '../../models/asset';
 import { LocalDate } from '../../models/base/local-date';
 import { AssetContactRole, ContactId } from '../../models/contact';
@@ -79,6 +80,16 @@ export class AssetSearchResultItemSchema extends Schema implements AssetSearchRe
   @Expose()
   @TransformLocalDate()
   createdAt!: LocalDate;
+
+  @Expose()
+  @IsOptional()
+  @IsEnum(WorkflowStatus)
+  workflowStatus?: WorkflowStatus;
+
+  @Expose()
+  @IsOptional()
+  @IsBoolean()
+  hasRequestedChanges?: boolean;
 }
 
 export class AssetSearchResultSchema extends Schema implements AssetSearchResult {

@@ -1,4 +1,5 @@
 import { AssetId } from './asset';
+import { MapWorkflowState } from './workflow';
 
 export interface Geometry {
   id: GeometryId;
@@ -6,6 +7,7 @@ export interface Geometry {
   accessType: GeometryAccessType;
   center: Coordinate;
   assetId: AssetId;
+  workflowState?: MapWorkflowState;
 }
 
 export interface GeometryDetail {
@@ -92,7 +94,7 @@ export const extractGeometryTypeFromId = (id: GeometryId): GeometryType => {
 
 export const serializeGeometryAsCsv = (geometry: Geometry): string => {
   // todo: the double ; is because I could not be bothered to fix the parsing; Geometry type is used in multiple sources.
-  return `${geometry.id};${geometry.assetId};;${geometry.accessType};${geometry.center.x};${geometry.center.y}`;
+  return `${geometry.id};${geometry.assetId};;${geometry.accessType};${geometry.center.x};${geometry.center.y};${geometry.workflowState ?? ''}`;
 };
 
 export const parseGeometryIdNumber = (id: GeometryId): number => {

@@ -35,6 +35,13 @@ import {
   geometryPolygonGeneralizedIcon,
   geometryPolygonIcon,
 } from './map-styles/geometry';
+import {
+  workflowDraftIcon,
+  workflowInReviewIcon,
+  workflowPublishedIcon,
+  workflowRequestedChangesIcon,
+  workflowReviewedIcon,
+} from './map-styles/workflow-status';
 import { optionsIcon } from './options';
 import { polygonIcon } from './polygon';
 import { polygonDraw } from './polygon-draw';
@@ -108,6 +115,11 @@ export const icons = [
   accessPublicIcon,
   accessInternalIcon,
   accessLockedIcon,
+  workflowDraftIcon,
+  workflowInReviewIcon,
+  workflowReviewedIcon,
+  workflowPublishedIcon,
+  workflowRequestedChangesIcon,
 ];
 
 export { icon24x24 } from './icon';

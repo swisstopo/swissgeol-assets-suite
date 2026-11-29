@@ -1,7 +1,14 @@
 import { HttpClient, HttpDownloadProgressEvent, HttpEvent, HttpEventType } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { LV95 } from '@asset-sg/shared';
-import { Geometry, GeometryAccessType, GeometryId, GeometryType, SearchType } from '@asset-sg/shared/v2';
+import {
+  Geometry,
+  GeometryAccessType,
+  GeometryId,
+  GeometryType,
+  MapWorkflowState,
+  SearchType,
+} from '@asset-sg/shared/v2';
 import { concatMap, filter, from, map, Observable, scan, toArray } from 'rxjs';
 
 @Injectable({ providedIn: 'root' })
@@ -17,13 +24,14 @@ export class GeometryService {
         bufferUntilLineEnd(),
         filter((line) => line.length !== 0),
         map((line) => {
-          const [id, assetId, geometryType, accessType, x, y] = line.split(';');
+          const [id, assetId, geometryType, accessType, x, y, workflowState] = line.split(';');
           return {
             id: `${id}` as GeometryId,
             assetId: parseInt(assetId),
             type: geometryType as GeometryType,
             center: { x: parseFloat(x), y: parseFloat(y) } as LV95,
             accessType: parseInt(accessType) as GeometryAccessType,
+            workflowState: workflowState ? (parseInt(workflowState) as MapWorkflowState) : undefined,
           } satisfies Geometry;
         }),
         toArray(),

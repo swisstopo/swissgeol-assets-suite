@@ -28,6 +28,7 @@ import { CustomFeatureProperties } from '../../shared/map-configuration/custom-f
 import { availableLayerStyles, defaultLayerStyle } from '../../shared/map-configuration/map-layer-styles';
 import { interactionStyles } from '../../shared/map-configuration/styles/system-styles.map-layer-style';
 import { mapAssetAccessToAccessType } from '../../utils/access-type';
+import { mapAssetToWorkflowState } from '../../utils/workflow-state';
 
 export const DEFAULT_MAP_POSITION: MapPosition = {
   x: SWISS_CENTER[0],
@@ -169,6 +170,7 @@ export class MapController {
         [CustomFeatureProperties.GeometryType]: parseGeometry(geometry.id),
       });
       locationFeature.setProperties({ [CustomFeatureProperties.AccessType]: geometry.accessType });
+      locationFeature.setProperties({ [CustomFeatureProperties.WorkflowState]: geometry.workflowState });
       locationFeatures[i] = locationFeature;
     }
 
@@ -199,6 +201,7 @@ export class MapController {
         feature.setProperties({
           [CustomFeatureProperties.GeometryType]: this.mapGeometryToGeometryType(feature.getGeometry()),
           [CustomFeatureProperties.AccessType]: mapAssetAccessToAccessType(asset),
+          [CustomFeatureProperties.WorkflowState]: mapAssetToWorkflowState(asset),
         });
         features.push(feature);
         geometries.push(geometry);
@@ -252,6 +255,7 @@ export class MapController {
         existingFeature.setProperties({
           [CustomFeatureProperties.GeometryType]: this.mapGeometryToGeometryType(existingFeature.getGeometry()),
           [CustomFeatureProperties.AccessType]: mapAssetAccessToAccessType(asset),
+          [CustomFeatureProperties.WorkflowState]: mapAssetToWorkflowState(asset),
         });
       }
       features.push(existingFeature);

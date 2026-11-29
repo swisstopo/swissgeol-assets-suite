@@ -60,6 +60,35 @@ export const mapWorkflowStatusFromPrisma = (status: WorkflowStatusFromPrisma): W
   return status as WorkflowStatus;
 };
 
+export enum MapWorkflowState {
+  Draft = 0,
+  InReview = 1,
+  Reviewed = 2,
+  Published = 3,
+  RequestedChanges = 4,
+}
+
+export const resolveMapWorkflowState = (
+  status: WorkflowStatus | undefined,
+  hasRequestedChanges: boolean | undefined,
+): MapWorkflowState | undefined => {
+  if (hasRequestedChanges === true) {
+    return MapWorkflowState.RequestedChanges;
+  }
+  switch (status) {
+    case WorkflowStatus.Draft:
+      return MapWorkflowState.Draft;
+    case WorkflowStatus.InReview:
+      return MapWorkflowState.InReview;
+    case WorkflowStatus.Reviewed:
+      return MapWorkflowState.Reviewed;
+    case WorkflowStatus.Published:
+      return MapWorkflowState.Published;
+    default:
+      return undefined;
+  }
+};
+
 export const getWorkflowStatusIndex = (status: WorkflowStatus): number => {
   switch (status) {
     case WorkflowStatus.Draft:

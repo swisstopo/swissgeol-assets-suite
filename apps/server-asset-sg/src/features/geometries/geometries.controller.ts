@@ -3,6 +3,7 @@ import {
   AssetSearchResultItem,
   Geometry,
   GeometryAccessType,
+  resolveMapWorkflowState,
   SearchQuerySchema,
   SearchType,
   serializeGeometryAsCsv,
@@ -41,12 +42,14 @@ export class GeometriesController {
 
 const mapToGeometry = (data: AssetSearchResultItem[]): Geometry[] => {
   return data.flatMap((d) => {
+    const workflowState = resolveMapWorkflowState(d.workflowStatus, d.hasRequestedChanges);
     return d.geometries.map((g) => ({
       assetId: d.id,
       accessType: d.isPublic ? GeometryAccessType.Public : GeometryAccessType.Internal,
       center: g.centroid,
       id: g.id,
       type: g.type,
+      workflowState,
     }));
   });
 };

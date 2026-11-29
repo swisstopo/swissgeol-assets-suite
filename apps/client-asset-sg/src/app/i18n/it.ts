@@ -473,6 +473,16 @@ export const itTranslationMapping: AppTranslationMapping = {
         restricted: 'Limitato',
       },
     },
+    workflow: {
+      name: 'Stato del workflow',
+      items: {
+        draft: 'Bozza',
+        inReview: 'In revisione',
+        reviewed: 'Revisionato',
+        published: 'Pubblicato',
+        requestedChanges: 'Modifiche richieste',
+      },
+    },
   },
   pageClassificationCodes: {
     t: 'Testo',

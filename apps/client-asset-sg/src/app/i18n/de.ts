@@ -474,6 +474,16 @@ export const deTranslationMapping = {
         restricted: 'Gesperrt',
       },
     },
+    workflow: {
+      name: 'Workflow-Status',
+      items: {
+        draft: 'Entwurf',
+        inReview: 'Wird Geprüft',
+        reviewed: 'Überprüft',
+        published: 'Veröffentlicht',
+        requestedChanges: 'Änderungen angefordert',
+      },
+    },
   },
   pageClassificationCodes: {
     t: 'Text',

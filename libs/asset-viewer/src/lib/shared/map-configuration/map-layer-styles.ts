@@ -1,8 +1,9 @@
 import { StyleFunction } from 'ol/style/Style';
 import { styleFunctionByAccess } from './styles/access-based.map-layer-style';
 import { styleFunctionByGeometry } from './styles/geometry-based.map-layer-style';
+import { styleFunctionByWorkflow } from './styles/workflow-based.map-layer-style';
 
-export type LayerStyleIdentification = 'geometry' | 'access';
+export type LayerStyleIdentification = 'geometry' | 'access' | 'workflow';
 
 /**
  * A LayerStyle consists of a translatable name, an OpenLayers style function that is responsible for styling the
@@ -63,6 +64,32 @@ export const availableLayerStyles: AvailableLayerStyles = {
       {
         translationKey: 'mapLayers.access.items.internal',
         iconKey: 'access-locked',
+      },
+    ],
+  },
+  workflow: {
+    name: 'mapLayers.workflow.name',
+    styleFunction: styleFunctionByWorkflow,
+    styleItems: [
+      {
+        translationKey: 'mapLayers.workflow.items.draft',
+        iconKey: 'workflow-draft',
+      },
+      {
+        translationKey: 'mapLayers.workflow.items.inReview',
+        iconKey: 'workflow-in-review',
+      },
+      {
+        translationKey: 'mapLayers.workflow.items.reviewed',
+        iconKey: 'workflow-reviewed',
+      },
+      {
+        translationKey: 'mapLayers.workflow.items.published',
+        iconKey: 'workflow-published',
+      },
+      {
+        translationKey: 'mapLayers.workflow.items.requestedChanges',
+        iconKey: 'workflow-requested-changes',
       },
     ],
   },

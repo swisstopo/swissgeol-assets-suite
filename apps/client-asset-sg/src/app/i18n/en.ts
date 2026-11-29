@@ -471,6 +471,16 @@ export const enTranslationMapping: AppTranslationMapping = {
         restricted: 'Restricted',
       },
     },
+    workflow: {
+      name: 'Workflow status',
+      items: {
+        draft: 'Draft',
+        inReview: 'In Review',
+        reviewed: 'Reviewed',
+        published: 'Published',
+        requestedChanges: 'Changes requested',
+      },
+    },
   },
   pageClassificationCodes: {
     t: 'Text',

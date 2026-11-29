@@ -1,6 +1,12 @@
+import { WorkflowStatus } from '@swissgeol/ui-core';
 import { assetFixtures } from '../fixtures/asset.fixtures';
 import { LegalDocCode } from './asset-file';
-import { hasWorkflowSelectionChanged, WorkflowSelectionCategory } from './workflow';
+import {
+  hasWorkflowSelectionChanged,
+  MapWorkflowState,
+  resolveMapWorkflowState,
+  WorkflowSelectionCategory,
+} from './workflow';
 
 describe('hasWorkflowSelectionChanged', () => {
   const original = { ...assetFixtures.minimal, kindCodes: ['report', 'map'] };
@@ -69,5 +75,19 @@ describe('hasWorkflowSelectionChanged', () => {
       const legalUpdate = { ...legal, files: [{ ...legal.files[0], formatCode: 'other' }] };
       expect(hasWorkflowSelectionChanged(legal, legalUpdate, WorkflowSelectionCategory.NormalFiles)).toBe(false);
     });
+  });
+});
+
+describe('resolveMapWorkflowState', () => {
+  it('prefers requested changes over the status', () => {
+    expect(resolveMapWorkflowState(WorkflowStatus.InReview, true)).toBe(MapWorkflowState.RequestedChanges);
+  });
+
+  it('maps the status when no changes are requested', () => {
+    expect(resolveMapWorkflowState(WorkflowStatus.Published, false)).toBe(MapWorkflowState.Published);
+  });
+
+  it('returns undefined for legacy documents without a status', () => {
+    expect(resolveMapWorkflowState(undefined, undefined)).toBeUndefined();
   });
 });

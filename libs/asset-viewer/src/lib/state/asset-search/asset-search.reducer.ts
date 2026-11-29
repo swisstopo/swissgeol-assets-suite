@@ -14,6 +14,7 @@ import {
   run,
   SearchQueries,
   SearchType,
+  resolveMapWorkflowState,
 } from '@asset-sg/shared/v2';
 import { createReducer, on } from '@ngrx/store';
 
@@ -213,6 +214,7 @@ export const assetSearchReducer = createReducer(
                 accessType: asset.isPublic ? GeometryAccessType.Public : GeometryAccessType.Internal,
                 center: extractCenterFromGeometryDetail(geometry),
                 assetId: asset.id,
+                workflowState: resolveMapWorkflowState(asset.workflowStatus, asset.hasRequestedChanges),
               };
             }),
           );
