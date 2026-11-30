@@ -1,8 +1,9 @@
 import { StyleFunction } from 'ol/style/Style';
 import { styleFunctionByAccess } from './styles/access-based.map-layer-style';
 import { styleFunctionByGeometry } from './styles/geometry-based.map-layer-style';
+import { styleFunctionByWorkflowStatus } from './styles/workflow-based.map-layer-style';
 
-export type LayerStyleIdentification = 'geometry' | 'access';
+export type LayerStyleIdentification = 'geometry' | 'access' | 'workflowStatus';
 
 /**
  * A LayerStyle consists of a translatable name, an OpenLayers style function that is responsible for styling the
@@ -66,6 +67,27 @@ export const availableLayerStyles: AvailableLayerStyles = {
       },
     ],
   },
+  workflowStatus: {
+    name: 'mapLayers.workflowStatus.name',
+    styleFunction: styleFunctionByWorkflowStatus,
+    styleItems: [
+      { translationKey: 'workflowStatus.Draft', iconKey: 'status-draft' },
+      { translationKey: 'workflowStatus.InReview', iconKey: 'status-in-review' },
+      { translationKey: 'workflowStatus.Reviewed', iconKey: 'status-reviewed' },
+      { translationKey: 'workflowStatus.Published', iconKey: 'status-published' },
+      { translationKey: 'mapLayers.workflowStatus.items.requestedChanges', iconKey: 'status-requested-changes' },
+    ],
+  },
 };
 
 export const defaultLayerStyle: LayerStyleIdentification = 'geometry';
+
+const selectableLayerStyles = (isAnonymous: boolean): LayerStyleIdentification[] =>
+  (Object.keys(availableLayerStyles) as LayerStyleIdentification[]).filter(
+    (key) => !(key === 'workflowStatus' && isAnonymous),
+  );
+
+export const nextLayerStyle = (current: LayerStyleIdentification, isAnonymous: boolean): LayerStyleIdentification => {
+  const keys = selectableLayerStyles(isAnonymous);
+  return keys[(keys.indexOf(current) + 1) % keys.length];
+};
