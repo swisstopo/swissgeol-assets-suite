@@ -29,8 +29,24 @@ class StubFileNamePipe implements PipeTransform {
   }
 }
 
-const file = (id: number, name: string, formatCode: string): AssetFile =>
-  ({ id, name, alias: null, size: 2_500_000, legalDocCode: null, formatCode, pageCount: null }) as unknown as AssetFile;
+@Pipe({ name: 'filePage', standalone: true })
+class StubFilePagePipe implements PipeTransform {
+  transform(pageCount: number): string {
+    return `${pageCount} pages`;
+  }
+}
+
+const file = (id: number, name: string, formatCode: string, extra: Partial<AssetFile> = {}): AssetFile =>
+  ({
+    id,
+    name,
+    alias: null,
+    size: 2_500_000,
+    legalDocCode: null,
+    formatCode,
+    pageCount: null,
+    ...extra,
+  }) as unknown as AssetFile;
 
 describe(AssetViewerFilesComponent, () => {
   let fixture: ComponentFixture<AssetViewerFilesComponent>;
@@ -38,7 +54,7 @@ describe(AssetViewerFilesComponent, () => {
   const render = (files: AssetFile[], showFormat?: boolean) => {
     TestBed.configureTestingModule({
       declarations: [AssetViewerFilesComponent, AssetViewerFilesTagComponent, FileSizePipe],
-      imports: [CommonModule, RxFor, TranslateModule.forRoot(), StubReferencePipe, StubFileNamePipe],
+      imports: [CommonModule, RxFor, TranslateModule.forRoot(), StubReferencePipe, StubFileNamePipe, StubFilePagePipe],
       schemas: [NO_ERRORS_SCHEMA],
       providers: [
         DecimalPipe,
@@ -84,5 +100,11 @@ describe(AssetViewerFilesComponent, () => {
     render([file(1, 'report.pdf', 'pdf')]);
 
     expect(tags(1)).toEqual(['file-size:2.4 MB']);
+  });
+
+  it('shows the page count next to the format, even when the file has classified content', () => {
+    render([file(1, 'report.pdf', 'pdf', { pageCount: 244, pageRangeClassifications: [] })], true);
+
+    expect(tags(1)).toEqual(['file-size:2.4 MB', 'file-format:PDF', 'file-page-count:244 pages']);
   });
 });
