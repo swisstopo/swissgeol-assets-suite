@@ -8,7 +8,6 @@ import { extractGroupedPageRageClassifications, LegalDocCode, PageRangeClassific
   standalone: false,
 })
 export class AssetViewerFilesContentComponent {
-  public readonly pageCount = input.required<number | null>();
   public readonly legalDocCode = input.required<LegalDocCode | null>();
   public readonly pageRangeClassifications = input.required<PageRangeClassification[]>();
   public readonly openOnPage = output<number>();

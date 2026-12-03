@@ -29,8 +29,24 @@ class StubFileNamePipe implements PipeTransform {
   }
 }
 
-const file = (id: number, name: string, formatCode: string): AssetFile =>
-  ({ id, name, alias: null, size: 2_500_000, legalDocCode: null, formatCode, pageCount: null }) as unknown as AssetFile;
+@Pipe({ name: 'filePage', standalone: true })
+class StubFilePagePipe implements PipeTransform {
+  transform(pageCount: number): string {
+    return `${pageCount} pages`;
+  }
+}
+
+const file = (id: number, name: string, formatCode: string, extra: Partial<AssetFile> = {}): AssetFile =>
+  ({
+    id,
+    name,
+    alias: null,
+    size: 2_500_000,
+    legalDocCode: null,
+    formatCode,
+    pageCount: null,
+    ...extra,
+  }) as unknown as AssetFile;
 
 describe(AssetViewerFilesComponent, () => {
   let fixture: ComponentFixture<AssetViewerFilesComponent>;
@@ -38,7 +54,7 @@ describe(AssetViewerFilesComponent, () => {
   const render = (files: AssetFile[], showFormat?: boolean) => {
     TestBed.configureTestingModule({
       declarations: [AssetViewerFilesComponent, AssetViewerFilesTagComponent, FileSizePipe],
-      imports: [CommonModule, RxFor, TranslateModule.forRoot(), StubReferencePipe, StubFileNamePipe],
+      imports: [CommonModule, RxFor, TranslateModule.forRoot(), StubReferencePipe, StubFileNamePipe, StubFilePagePipe],
       schemas: [NO_ERRORS_SCHEMA],
       providers: [
         DecimalPipe,
@@ -61,28 +77,34 @@ describe(AssetViewerFilesComponent, () => {
   const tags = (fileId: number): string[] =>
     Array.from(
       (fixture.nativeElement as HTMLElement).querySelectorAll(
-        `[data-testid="file-${fileId}"] .file__info__metadata asset-sg-asset-viewer-files-tag`,
+        `[data-testid="file-${fileId}"] asset-sg-asset-viewer-files-tag[data-testid]`,
       ),
     ).map((it) => it.getAttribute('data-testid') + ':' + (it.textContent ?? '').trim());
 
   afterEach(() => fixture.destroy());
 
-  it('shows the format of each file as a tag before its size', () => {
+  it('shows the format of each file as a tag in the second row', () => {
     render([file(1, 'report.pdf', 'pdf'), file(2, 'well.las', 'las')], true);
 
-    expect(tags(1)).toEqual(['file-format:PDF', 'file-size:2.4 MB']);
-    expect(tags(2)).toEqual(['file-format:LAS', 'file-size:2.4 MB']);
+    expect(tags(1)).toEqual(['file-size:2.4 MB', 'file-format:PDF']);
+    expect(tags(2)).toEqual(['file-size:2.4 MB', 'file-format:LAS']);
   });
 
   it('shows the stored format, not one derived from the file name', () => {
     render([file(1, 'scan.pdf', 'segy')], true);
 
-    expect(tags(1)).toEqual(['file-format:SEG', 'file-size:2.4 MB']);
+    expect(tags(1)).toEqual(['file-size:2.4 MB', 'file-format:SEG']);
   });
 
   it('shows no format tag by default', () => {
     render([file(1, 'report.pdf', 'pdf')]);
 
     expect(tags(1)).toEqual(['file-size:2.4 MB']);
+  });
+
+  it('shows the page count next to the format, even when the file has classified content', () => {
+    render([file(1, 'report.pdf', 'pdf', { pageCount: 244, pageRangeClassifications: [] })], true);
+
+    expect(tags(1)).toEqual(['file-size:2.4 MB', 'file-format:PDF', 'file-page-count:244 pages']);
   });
 });
