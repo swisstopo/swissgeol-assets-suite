@@ -3,10 +3,10 @@ import {
   AssetId,
   AssetSearchResultItem,
   extend,
-  Geometry,
   GeometryDetail,
   GeometryId,
   GeometryType,
+  MapGeometry,
 } from '@asset-sg/shared/v2';
 import { buffer } from '@turf/buffer';
 import { Control } from 'ol/control';
@@ -28,6 +28,9 @@ import { CustomFeatureProperties } from '../../shared/map-configuration/custom-f
 import { availableLayerStyles, defaultLayerStyle } from '../../shared/map-configuration/map-layer-styles';
 import { interactionStyles } from '../../shared/map-configuration/styles/system-styles.map-layer-style';
 import { mapAssetAccessToAccessType } from '../../utils/access-type';
+import { mapAssetWorkflowToMapStatus } from '../../utils/workflow-status';
+
+type WorkflowUpdate = Pick<AssetSearchResultItem, 'id' | 'geometries' | 'workflowStatus' | 'hasRequestedChanges'>;
 
 export const DEFAULT_MAP_POSITION: MapPosition = {
   x: SWISS_CENTER[0],
@@ -136,7 +139,7 @@ export class MapController {
     this.map.addControl(control);
   }
 
-  setGeometries(geometries: Geometry[]): void {
+  setGeometries(geometries: MapGeometry[]): void {
     this.assetIdsByGeometryIds.clear();
 
     const locationFeatures: Feature<Point>[] = Array(geometries.length);
@@ -168,7 +171,10 @@ export class MapController {
       locationFeature.setProperties({
         [CustomFeatureProperties.GeometryType]: parseGeometry(geometry.id),
       });
-      locationFeature.setProperties({ [CustomFeatureProperties.AccessType]: geometry.accessType });
+      locationFeature.setProperties({
+        [CustomFeatureProperties.AccessType]: geometry.accessType,
+        [CustomFeatureProperties.WorkflowStatus]: mapAssetWorkflowToMapStatus(geometry),
+      });
       locationFeatures[i] = locationFeature;
     }
 
@@ -199,6 +205,7 @@ export class MapController {
         feature.setProperties({
           [CustomFeatureProperties.GeometryType]: this.mapGeometryToGeometryType(feature.getGeometry()),
           [CustomFeatureProperties.AccessType]: mapAssetAccessToAccessType(asset),
+          [CustomFeatureProperties.WorkflowStatus]: mapAssetWorkflowToMapStatus(asset),
         });
         features.push(feature);
         geometries.push(geometry);
@@ -233,6 +240,25 @@ export class MapController {
     this.sources.picker.clear();
   }
 
+  updateAssetWorkflow(asset: WorkflowUpdate): void {
+    const { workflowStatus, hasRequestedChanges } = asset;
+    const category = mapAssetWorkflowToMapStatus(asset);
+    for (const { id } of asset.geometries) {
+      for (const source of [this.sources.assetGeometries, this.sources.activeAsset]) {
+        const feature = source.getFeatureById(id);
+        feature?.set(CustomFeatureProperties.WorkflowStatus, category);
+        feature?.changed();
+      }
+    }
+    const known = this.assetsById.get(asset.id);
+    if (known != null) {
+      this.assetsById.set(asset.id, { ...known, workflowStatus, hasRequestedChanges });
+    }
+    if (this.activeAsset?.id === asset.id) {
+      this.activeAsset = { ...this.activeAsset, workflowStatus, hasRequestedChanges };
+    }
+  }
+
   setActiveAsset(asset: AssetSearchResultItem): void {
     this.resetActiveAssetStyle();
     this.activeAsset = asset;
@@ -252,6 +278,7 @@ export class MapController {
         existingFeature.setProperties({
           [CustomFeatureProperties.GeometryType]: this.mapGeometryToGeometryType(existingFeature.getGeometry()),
           [CustomFeatureProperties.AccessType]: mapAssetAccessToAccessType(asset),
+          [CustomFeatureProperties.WorkflowStatus]: mapAssetWorkflowToMapStatus(asset),
         });
       }
       features.push(existingFeature);

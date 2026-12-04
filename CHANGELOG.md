@@ -5,6 +5,7 @@
 ### Added
 
 - An asset can now have multiple asset types. The "Type" field in the editor is a checkbox multiselect like "Language", and the search details, the result table, the CSV export and the GeoPackage export show every selected type. Existing assets keep their current type.
+- The map has a new "Workflow status" layer that colors assets by their workflow status (Draft, In review, Reviewed, Requested changes, Published). After deploying, a full Elasticsearch reindex is needed for the colors to show up.
 
 ### Changed
 

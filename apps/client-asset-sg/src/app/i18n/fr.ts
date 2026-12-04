@@ -477,6 +477,9 @@ export const frTranslationMapping: AppTranslationMapping = {
         restricted: 'Restreint',
       },
     },
+    workflowStatus: {
+      name: 'Statut',
+    },
   },
   pageClassificationCodes: {
     t: 'Texte',

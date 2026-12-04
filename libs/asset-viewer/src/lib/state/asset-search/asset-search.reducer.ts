@@ -1,19 +1,21 @@
 import { appSharedStateActions, AppState } from '@asset-sg/client-shared';
 import {
+  AssetId,
   AssetSearchResult,
   AssetSearchStats,
   Coordinate,
   FileSearchResult,
-  Geometry,
   GeometryAccessType,
   GeometryDetail,
   GeometryType,
   makeEmptyAssetSearchResults,
   makeEmptyAssetSearchStats,
   makeEmptyFileSearchResults,
+  MapGeometry,
   run,
   SearchQueries,
   SearchType,
+  WorkflowStatus,
 } from '@asset-sg/shared/v2';
 import { createReducer, on } from '@ngrx/store';
 
@@ -27,7 +29,7 @@ export interface AssetSearchState {
   query: SearchQueries;
   results: AssetSearchResult;
   stats: AssetSearchStats;
-  geometries: Geometry[];
+  geometries: MapGeometry[];
   ui: AssetSearchUiState;
 
   /**
@@ -196,6 +198,28 @@ export const assetSearchReducer = createReducer(
       geometries: state.geometries?.filter((geometry) => geometry.assetId !== assetId) ?? null,
     }),
   ),
+  on(
+    appSharedStateActions.updateAssetWorkflow,
+    (state, { assetId, workflowStatus, hasRequestedChanges }): AssetSearchState => {
+      const patch = <T extends { workflowStatus: WorkflowStatus; hasRequestedChanges: boolean }>(
+        items: T[],
+        idOf: (item: T) => AssetId,
+      ): T[] => {
+        const isOutdated = (item: T) =>
+          idOf(item) === assetId &&
+          (item.workflowStatus !== workflowStatus || item.hasRequestedChanges !== hasRequestedChanges);
+        return items.some(isOutdated)
+          ? items.map((item) => (isOutdated(item) ? { ...item, workflowStatus, hasRequestedChanges } : item))
+          : items;
+      };
+      const geometries = patch(state.geometries, (it) => it.assetId);
+      const data = patch(state.results.data, (it) => it.id);
+      if (geometries === state.geometries && data === state.results.data) {
+        return state;
+      }
+      return { ...state, geometries, results: { ...state.results, data } };
+    },
+  ),
   on(appSharedStateActions.updateAsset, (state, { asset, geometries }): AssetSearchState => {
     return {
       ...state,
@@ -206,13 +230,15 @@ export const assetSearchReducer = createReducer(
         return state.geometries
           .filter((geometry) => geometry.assetId !== asset.id)
           .concat(
-            geometries.map((geometry): Geometry => {
+            geometries.map((geometry): MapGeometry => {
               return {
                 id: geometry.id,
                 type: geometry.type,
                 accessType: asset.isPublic ? GeometryAccessType.Public : GeometryAccessType.Internal,
                 center: extractCenterFromGeometryDetail(geometry),
                 assetId: asset.id,
+                workflowStatus: asset.workflowStatus,
+                hasRequestedChanges: asset.hasRequestedChanges,
               };
             }),
           );

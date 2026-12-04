@@ -473,6 +473,9 @@ export const itTranslationMapping: AppTranslationMapping = {
         restricted: 'Limitato',
       },
     },
+    workflowStatus: {
+      name: 'Stato',
+    },
   },
   pageClassificationCodes: {
     t: 'Testo',

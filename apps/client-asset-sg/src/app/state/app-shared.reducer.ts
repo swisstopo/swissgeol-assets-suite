@@ -51,6 +51,22 @@ export const appSharedStateReducer = createReducer(
           : state.currentAsset,
     }),
   ),
+  on(
+    appSharedStateActions.updateAssetWorkflow,
+    (state, { assetId, workflowStatus, hasRequestedChanges }): AppSharedState => {
+      const current = state.currentAsset;
+      if (
+        current?.asset.id !== assetId ||
+        (current.asset.workflowStatus === workflowStatus && current.asset.hasRequestedChanges === hasRequestedChanges)
+      ) {
+        return state;
+      }
+      return {
+        ...state,
+        currentAsset: { ...current, asset: { ...current.asset, workflowStatus, hasRequestedChanges } },
+      };
+    },
+  ),
   on(appSharedStateActions.setUser, (state, user): AppSharedState => ({ ...state, user })),
   on(
     appSharedStateActions.setAnonymousMode,

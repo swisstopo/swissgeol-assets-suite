@@ -14,7 +14,14 @@ import {
 } from '@angular/core';
 import { fromAppShared } from '@asset-sg/client-shared';
 import { isNotNull } from '@asset-sg/core';
-import { filterNullish, isDeepEqual, isEmptySearchQuery } from '@asset-sg/shared/v2';
+import {
+  Asset,
+  AssetSearchResultItem,
+  filterNullish,
+  GeometryDetail,
+  isDeepEqual,
+  isEmptySearchQuery,
+} from '@asset-sg/shared/v2';
 import { Store } from '@ngrx/store';
 import { StyleFunction } from 'ol/style/Style';
 import { distinctUntilChanged, filter, first, map, skip, Subscription, switchMap, take, withLatestFrom } from 'rxjs';
@@ -28,6 +35,7 @@ import {
   selectSearchQuery,
 } from '../../state/asset-search/asset-search.selector';
 import { AppStateWithMapControl } from '../../state/map-control/map-control.reducer';
+import { differsOnlyInWorkflowFields, findWorkflowOnlyChanges } from '../../utils/workflow-status';
 import { DrawControl } from '../map-controls/draw-controls';
 import { ZoomControl } from '../map-controls/zoom-control';
 import { DEFAULT_MAP_POSITION, MapController, MapPosition } from './map-controller';
@@ -93,6 +101,10 @@ export class MapComponent implements AfterViewInit, OnChanges, OnDestroy {
   private readonly subscription = new Subscription();
 
   private publishedPosition = DEFAULT_MAP_POSITION;
+
+  private previousResults: AssetSearchResultItem[] | null = null;
+  private previousCurrentAsset: { asset: Asset; geometries: GeometryDetail[] } | null = null;
+  private pendingActiveAsset: AssetSearchResultItem | null = null;
 
   constructor() {
     this.initializeEnd.subscribe(() => {
@@ -182,17 +194,37 @@ export class MapComponent implements AfterViewInit, OnChanges, OnDestroy {
       }),
     );
     this.subscription.add(
-      this.store.select(selectSearchResults).subscribe((results) => this.controller.setAssets(results.data)),
+      this.store.select(selectSearchResults).subscribe((results) => {
+        const changed = this.previousResults && findWorkflowOnlyChanges(this.previousResults, results.data);
+        this.previousResults = results.data;
+        if (changed) {
+          changed.forEach((asset) => this.controller.updateAssetWorkflow(asset));
+        } else {
+          this.controller.setAssets(results.data);
+        }
+      }),
     );
 
     this.subscription.add(
       this.store.select(fromAppShared.selectCurrentAssetAndGeometries).subscribe((current) => {
+        const previous = this.previousCurrentAsset;
+        this.previousCurrentAsset = current;
         if (current == null) {
+          this.pendingActiveAsset = null;
           this.controller.clearActiveAsset();
-        } else {
-          const { asset, geometries } = current;
-          setTimeout(() => this.controller.setActiveAsset({ ...asset, geometries }));
+          return;
         }
+        const item = { ...current.asset, geometries: current.geometries };
+        this.pendingActiveAsset = item;
+        if (
+          previous != null &&
+          previous.geometries === current.geometries &&
+          differsOnlyInWorkflowFields(previous.asset, current.asset)
+        ) {
+          this.controller.updateAssetWorkflow(item);
+          return;
+        }
+        setTimeout(() => this.pendingActiveAsset && this.controller.setActiveAsset(this.pendingActiveAsset));
       }),
     );
 

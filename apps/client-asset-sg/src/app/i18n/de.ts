@@ -474,6 +474,9 @@ export const deTranslationMapping = {
         restricted: 'Gesperrt',
       },
     },
+    workflowStatus: {
+      name: 'Status',
+    },
   },
   pageClassificationCodes: {
     t: 'Text',
