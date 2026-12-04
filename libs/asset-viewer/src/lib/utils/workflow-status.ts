@@ -1,4 +1,4 @@
-import { WorkflowStatus } from '@asset-sg/shared/v2';
+import { MapGeometry, WorkflowStatus } from '@asset-sg/shared/v2';
 
 export const RequestedChanges = 'RequestedChanges';
 
@@ -7,10 +7,7 @@ export type MapWorkflowStatus = WorkflowStatus | typeof RequestedChanges;
 export const mapAssetWorkflowToMapStatus = ({
   workflowStatus,
   hasRequestedChanges,
-}: {
-  workflowStatus: WorkflowStatus;
-  hasRequestedChanges: boolean;
-}): MapWorkflowStatus => {
+}: Pick<MapGeometry, 'workflowStatus' | 'hasRequestedChanges'>): MapWorkflowStatus => {
   if (workflowStatus === WorkflowStatus.Published) {
     return WorkflowStatus.Published;
   }
