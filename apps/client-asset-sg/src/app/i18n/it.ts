@@ -474,10 +474,7 @@ export const itTranslationMapping: AppTranslationMapping = {
       },
     },
     workflowStatus: {
-      name: 'Workflow Status',
-      items: {
-        requestedChanges: 'Modifica richiesta',
-      },
+      name: 'Stato',
     },
   },
   pageClassificationCodes: {

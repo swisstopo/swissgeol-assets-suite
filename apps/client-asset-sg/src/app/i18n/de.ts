@@ -475,10 +475,7 @@ export const deTranslationMapping = {
       },
     },
     workflowStatus: {
-      name: 'Workflow Status',
-      items: {
-        requestedChanges: 'Änderung angefordert',
-      },
+      name: 'Status',
     },
   },
   pageClassificationCodes: {

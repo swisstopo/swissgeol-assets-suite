@@ -75,7 +75,7 @@ export const availableLayerStyles: AvailableLayerStyles = {
       { translationKey: 'workflowStatus.InReview', iconKey: 'status-in-review' },
       { translationKey: 'workflowStatus.Reviewed', iconKey: 'status-reviewed' },
       { translationKey: 'workflowStatus.Published', iconKey: 'status-published' },
-      { translationKey: 'mapLayers.workflowStatus.items.requestedChanges', iconKey: 'status-requested-changes' },
+      { translationKey: 'workflow.requestedChanges', iconKey: 'status-requested-changes' },
     ],
   },
 };
