@@ -1,3 +1,4 @@
+import { pipeline } from 'node:stream/promises';
 import {
   Asset,
   AssetEditPolicy,
@@ -115,26 +116,42 @@ export class FilesController {
       throw new HttpException('not found', HttpStatus.NOT_FOUND);
     }
 
-    const fileStream = await this.fileS3Service.load(file.name, range);
-    if (fileStream == null) {
-      throw new HttpException('not found', HttpStatus.NOT_FOUND);
+    if (res.destroyed) {
+      return;
     }
 
-    res.setHeader('Content-Disposition', `filename="${file.name}"`);
-    res.setHeader('Content-Length', fileStream.metadata.byteCount ?? 0);
-    res.setHeader('Content-Type', fileStream.metadata.mediaType ?? 'application/octet-stream');
+    const abortController = new AbortController();
+    const abortIfUnfinished = () => {
+      if (!res.writableFinished) {
+        abortController.abort();
+      }
+    };
+    res.once('close', abortIfUnfinished);
 
-    if (range) {
-      res.status(HttpStatus.PARTIAL_CONTENT);
-    } else {
-      res.status(HttpStatus.OK);
+    try {
+      const fileStream = await this.fileS3Service.load(file.name, range, abortController.signal);
+      if (fileStream == null) {
+        throw new HttpException('not found', HttpStatus.NOT_FOUND);
+      }
+
+      res.setHeader('Content-Disposition', `filename="${file.name}"`);
+      res.setHeader('Content-Length', fileStream.metadata.byteCount ?? 0);
+      res.setHeader('Content-Type', fileStream.metadata.mediaType ?? 'application/octet-stream');
+      res.status(range ? HttpStatus.PARTIAL_CONTENT : HttpStatus.OK);
+
+      await pipeline(fileStream.content, res, { signal: abortController.signal });
+    } catch (error) {
+      if (abortController.signal.aborted && error instanceof Error && error.name === 'AbortError') {
+        return;
+      }
+      if (!res.destroyed) {
+        throw error;
+      }
+      this.logger.warn('Error streaming file from S3', { error, fileName: file.name });
+    } finally {
+      res.off('close', abortIfUnfinished);
+      abortIfUnfinished();
     }
-
-    fileStream.content.on('error', (err) => {
-      this.logger.warn('Error streaming file from S3', { error: err, fileName: file.name });
-    });
-
-    fileStream.content.pipe(res);
   }
 
   @Post('/')

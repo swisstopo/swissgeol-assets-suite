@@ -46,7 +46,7 @@ export class FileS3Service {
     );
   }
 
-  async load(name: string, range?: string): Promise<FileS3 | null> {
+  async load(name: string, range?: string, abortSignal?: AbortSignal): Promise<FileS3 | null> {
     try {
       const output = await this.client.send(
         new GetObjectCommand({
@@ -54,6 +54,7 @@ export class FileS3Service {
           Bucket: this.bucket,
           Range: range,
         }),
+        { abortSignal },
       );
       return {
         content: output.Body as NodeJS.ReadableStream,
@@ -130,12 +131,8 @@ const loadS3ClientConfig = (): S3ClientConfig => {
     // Disables the client automatically appending the hostname to the bucket name.
     forcePathStyle: true,
     requestHandler: {
-      // Reduces the default socket timeout to prevent hanging connections in case of network issues or client
-      // disconnects if a request is terminated prematurely. If left out, aborted requests leave sockets occupied
-      // without returning them, leading to an exhaustion of sockets after the default (50 sockets) are taken.
-      // Configurable via S3_SOCKET_TIMEOUT (milliseconds); set to 0 to disable the timeout entirely.
-      // readEnv(..., Number) returns null for both unset and non-numeric values, so a misconfiguration
-      // falls back to the default instead of silently passing NaN to the SDK.
+      // Fast response headers can arrive before the SDK installs a long idle timeout.
+      // The preview controller cancels abandoned requests explicitly.
       socketTimeout: readEnv('S3_SOCKET_TIMEOUT', Number) ?? 5000,
     },
   };
