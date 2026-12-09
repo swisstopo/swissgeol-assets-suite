@@ -10,9 +10,11 @@ import {
   ElasticsearchFilePage,
   ElasticsearchLocalDate,
   FulltextContent,
+  getAssetFormatCodes,
+  LegalDocCode,
   LocalDate,
 } from '@asset-sg/shared/v2';
-import { transformJsonToFulltextContent } from '@asset-sg/shared/v2';
+import { mapWorkflowStatusFromPrisma, transformJsonToFulltextContent } from '@asset-sg/shared/v2';
 import { Client as ElasticsearchClient } from '@elastic/elasticsearch';
 import { BulkOperationContainer } from '@elastic/elasticsearch/lib/api/types';
 import { Logger } from '@nestjs/common';
@@ -79,14 +81,14 @@ export class FileSearchWriterService {
             sgsId: true,
             isPublic: true,
             workgroupId: true,
-            assetKindItemCode: true,
-            assetFormatItemCode: true,
+            assetKinds: { select: { assetKindItemCode: true }, orderBy: { assetKindItemCode: 'asc' } },
+            files: { select: { assetFormatItemCode: true, legalDocItemCode: true } },
             createDate: true,
             assetLanguages: { select: { languageItemCode: true } },
             manCatLabelRefs: { select: { manCatLabelItemCode: true } },
             assetContacts: { select: { contactId: true, role: true } },
             ids: { select: { id: true } },
-            workflow: { select: { status: true } },
+            workflow: { select: { status: true, hasRequestedChanges: true } },
           },
         },
       },
@@ -172,12 +174,19 @@ export class FileSearchWriterService {
           id: file.assetId,
           title: asset.titlePublic,
           isPublic: asset.isPublic,
-          kindCode: asset.assetKindItemCode,
-          formatCode: asset.assetFormatItemCode,
+          kindCodes: asset.assetKinds.map((k) => k.assetKindItemCode),
+          formatCodes: getAssetFormatCodes(
+            asset.files.map((f) => ({
+              formatCode: f.assetFormatItemCode,
+              legalDocCode: f.legalDocItemCode as LegalDocCode | null,
+            })),
+          ),
           topicCodes: asset.manCatLabelRefs.map((m) => m.manCatLabelItemCode),
           contacts: asset.assetContacts.map((c) => ({ id: c.contactId, role: c.role as AssetContactRole })),
           geometries: assetGeometryDetails,
           createdAt: LocalDate.fromDate(asset.createDate),
+          workflowStatus: mapWorkflowStatusFromPrisma(asset.workflow?.status ?? 'Draft'),
+          hasRequestedChanges: asset.workflow?.hasRequestedChanges ?? false,
         } satisfies AssetSearchResultItem),
       );
 
@@ -198,7 +207,7 @@ export class FileSearchWriterService {
           content: page.content,
           workgroupId: asset.workgroupId,
           usageCode: asset.isPublic ? AssetSearchUsageCode.Public : AssetSearchUsageCode.Internal,
-          kindCode: asset.assetKindItemCode,
+          kindCodes: asset.assetKinds.map((k) => k.assetKindItemCode),
           status: asset.workflow?.status ?? 'Draft',
           languageCodes,
           topicCodes: asset.manCatLabelRefs.map((m) => m.manCatLabelItemCode),
@@ -329,12 +338,14 @@ export class FileSearchWriterService {
         id: asset.id,
         title: asset.title,
         isPublic: asset.isPublic,
-        kindCode: asset.kindCode,
-        formatCode: asset.formatCode,
+        kindCodes: asset.kindCodes,
+        formatCodes: asset.formatCodes,
         topicCodes: asset.topicCodes,
         contacts: asset.contacts,
         geometries: assetGeometryDetails,
         createdAt: asset.createdAt,
+        workflowStatus: asset.workflowStatus,
+        hasRequestedChanges: asset.hasRequestedChanges,
       } satisfies AssetSearchResultItem),
     );
 
@@ -356,7 +367,7 @@ export class FileSearchWriterService {
           content: page.content,
           workgroupId: asset.workgroupId,
           usageCode: asset.isPublic ? AssetSearchUsageCode.Public : AssetSearchUsageCode.Internal,
-          kindCode: asset.kindCode,
+          kindCodes: asset.kindCodes,
           status: asset.workflowStatus,
           languageCodes,
           topicCodes: asset.topicCodes,

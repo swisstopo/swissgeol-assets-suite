@@ -1,4 +1,4 @@
-import { FILE_CHUNK_SIZE, SyncConfig } from './config';
+import { FILE_CHUNK_SIZE } from './config';
 import { ExportToViewService } from './export-to-view.service';
 import { log } from './log';
 
@@ -6,13 +6,6 @@ import { log } from './log';
 jest.mock('./log', () => ({
   log: jest.fn(),
 }));
-
-const config: SyncConfig = {
-  mode: 'view',
-  syncAssignee: 'test@test.com',
-  source: { connectionString: 'source', allowedWorkgroupIds: [1] },
-  destination: { connectionString: 'destination', allowedWorkgroupIds: [1] },
-};
 
 type PublishData = {
   authors: boolean;
@@ -45,6 +38,9 @@ interface FileRow {
   id: number;
   assetId: number;
   type: 'Normal' | 'Legal';
+  name: string;
+  assetFormatItemCode: string;
+  isFormatOverridden: boolean;
   size: bigint;
   fulltextContent: unknown;
   pageRangeClassifications: unknown;
@@ -56,6 +52,9 @@ function file(id: number, assetId: number, type: 'Normal' | 'Legal', overrides: 
     id,
     assetId,
     type,
+    name: `file-${id}.pdf`,
+    assetFormatItemCode: 'pdf',
+    isFormatOverridden: false,
     size: BigInt(1),
     fulltextContent: null,
     pageRangeClassifications: null,
@@ -116,7 +115,7 @@ function createService(db: FileRow[], configs: Map<number, { publishData: Publis
     file: { createMany: fileCreateMany },
   } as any;
 
-  const service = new ExportToViewService(sourcePrisma, destinationPrisma, config);
+  const service = new ExportToViewService(sourcePrisma, destinationPrisma);
 
   // Populate the existing (readonly) map instance rather than replacing it, to mirror production behaviour.
   const serviceConfigs = (service as any).publicAssetConfigs as Map<number, { publishData: PublishData }>;
@@ -245,6 +244,27 @@ describe('ExportToViewService.exportFiles', () => {
     expect(inserted[0].pageDimensions).toBe(dims);
   });
 
+  it('exports the stored format and override flag of each file', async () => {
+    const db: FileRow[] = [
+      file(10, 1, 'Normal', { name: 'scan.pdf', assetFormatItemCode: 'textAnalog', isFormatOverridden: true }),
+      file(11, 1, 'Normal', { name: 'data.csv', assetFormatItemCode: 'db' }),
+      file(12, 1, 'Legal', { name: 'contract.pdf', assetFormatItemCode: 'pdf' }),
+    ];
+    const configs = new Map<number, { publishData: PublishData }>([
+      [1, { publishData: publishData({ normalFiles: true, legalFiles: true }) }],
+    ]);
+
+    const { service, fileCreateMany } = createService(db, configs);
+    await exportFiles(service, [1]);
+
+    const inserted = fileCreateMany.mock.calls.flatMap((call) => call[0].data as FileRow[]);
+    expect(inserted.map((f) => [f.id, f.assetFormatItemCode, f.isFormatOverridden])).toEqual([
+      [10, 'textAnalog', true],
+      [11, 'db', false],
+      [12, 'pdf', false],
+    ]);
+  });
+
   it('inserts exactly one bounded chunk when there are exactly FILE_CHUNK_SIZE files', async () => {
     const db: FileRow[] = Array.from({ length: FILE_CHUNK_SIZE }, (_, i) => file(100 + i, 1, 'Normal'));
     const configs = new Map<number, { publishData: PublishData }>([
@@ -307,7 +327,7 @@ describe('ExportToViewService.exportToView', () => {
   it('verifies the outer batch flow calls exportFiles after exportAssets', async () => {
     // Drive the outer batch loop with a single public asset while stubbing every heavy collaborator.
     const destinationPrisma = { $executeRaw: jest.fn().mockResolvedValue(0) } as any;
-    const service = new ExportToViewService({} as any, destinationPrisma, config);
+    const service = new ExportToViewService({} as any, destinationPrisma);
 
     const order: string[] = [];
 
@@ -328,6 +348,426 @@ describe('ExportToViewService.exportToView', () => {
 
     expect(order).toEqual(['assets', 'files']);
     expect((service as any).exportFiles).toHaveBeenCalledWith([1]);
+  });
+
+  it('exports the distinct workgroups of eligible assets from several workgroups', async () => {
+    const service = new ExportToViewService({} as any, { $executeRaw: jest.fn().mockResolvedValue(0) } as any);
+    jest.spyOn(service as any, 'findPublicAssetIds').mockResolvedValue([
+      { assetId: 1, workgroupId: 1, publishData: publishData() },
+      { assetId: 2, workgroupId: 2, publishData: publishData() },
+      { assetId: 3, workgroupId: 3, publishData: publishData() },
+      { assetId: 4, workgroupId: 2, publishData: publishData() },
+    ]);
+    jest.spyOn(service as any, 'exportItems').mockResolvedValue(undefined);
+    const exportSpy = jest.spyOn(service as any, 'export').mockResolvedValue(undefined);
+    jest.spyOn(service as any, 'exportSiblings').mockResolvedValue(undefined);
+    const exportAssets = jest.spyOn(service as any, 'exportAssets').mockResolvedValue(undefined);
+    jest.spyOn(service as any, 'exportFiles').mockResolvedValue(undefined);
+
+    await service.exportToView();
+
+    expect(exportSpy).toHaveBeenCalledWith('workgroup', 'id', [1, 2, 3]);
+    expect(exportAssets).toHaveBeenCalledWith([1, 2, 3, 4]);
+  });
+
+  it('completes without exporting workgroups or assets when no asset is eligible', async () => {
+    const workgroupFindMany = jest.fn().mockResolvedValue([]);
+    const workgroupCreateMany = jest.fn().mockResolvedValue({ count: 0 });
+    const sourcePrisma = { workgroup: { findMany: workgroupFindMany } } as any;
+    const destinationPrisma = {
+      $executeRaw: jest.fn().mockResolvedValue(0),
+      workgroup: { createMany: workgroupCreateMany },
+    } as any;
+    const service = new ExportToViewService(sourcePrisma, destinationPrisma);
+    jest.spyOn(service as any, 'findPublicAssetIds').mockResolvedValue([]);
+    jest.spyOn(service as any, 'exportItems').mockResolvedValue(undefined);
+    const exportSiblings = jest.spyOn(service as any, 'exportSiblings').mockResolvedValue(undefined);
+    const exportAssets = jest.spyOn(service as any, 'exportAssets').mockResolvedValue(undefined);
+    const exportFiles = jest.spyOn(service as any, 'exportFiles').mockResolvedValue(undefined);
+
+    await expect(service.exportToView()).resolves.toBeUndefined();
+
+    expect(workgroupFindMany).toHaveBeenCalledWith({ where: { id: { in: [] } } });
+    expect(workgroupCreateMany).toHaveBeenCalledWith({ data: [], skipDuplicates: true });
+    expect(exportAssets).not.toHaveBeenCalled();
+    expect(exportFiles).not.toHaveBeenCalled();
+    expect(exportSiblings).not.toHaveBeenCalled();
+  });
+});
+
+describe('ExportToViewService.findPublicAssetIds', () => {
+  it('selects by publication rules only, without any workgroup restriction or bound parameter', async () => {
+    const queryRaw = jest.fn().mockResolvedValue([]);
+    const service = new ExportToViewService({ $queryRaw: queryRaw } as any, {} as any);
+
+    await (service as any).findPublicAssetIds();
+
+    const [strings, ...values] = queryRaw.mock.calls[0];
+    const sql = (strings as string[]).join('?').replace(/\s+/g, ' ');
+
+    expect(sql).toContain('WHERE a.is_public');
+    expect(sql).toContain("w.status = 'Published'");
+    expect(sql).toContain('a.workgroup_id AS "workgroupId"');
+    expect(sql).not.toMatch(/workgroup_id\s+(IN|=)/i);
+    expect(values).toEqual([]);
+  });
+
+  it('exports the asset kinds of each batch after the assets they belong to', async () => {
+    const destinationPrisma = { $executeRaw: jest.fn().mockResolvedValue(0) } as any;
+    const service = new ExportToViewService({} as any, destinationPrisma);
+
+    const calls: unknown[][] = [];
+
+    jest
+      .spyOn(service as any, 'findPublicAssetIds')
+      .mockResolvedValue([{ assetId: 1, workgroupId: 1, publishData: publishData() }]);
+    jest.spyOn(service as any, 'exportItems').mockResolvedValue(undefined);
+    jest.spyOn(service as any, 'exportSiblings').mockResolvedValue(undefined);
+    jest.spyOn(service as any, 'exportFiles').mockResolvedValue(undefined);
+    jest.spyOn(service as any, 'exportAssets').mockImplementation(async () => {
+      calls.push(['assets']);
+    });
+    jest.spyOn(service as any, 'export').mockImplementation(async (...args: unknown[]) => {
+      calls.push(args);
+    });
+
+    await service.exportToView();
+
+    expect(calls).toEqual(
+      expect.arrayContaining([
+        ['assets'],
+        ['assetKind', 'assetId', [1], true],
+        ['assetLanguage', 'assetId', [1], true],
+      ]),
+    );
+    expect(calls.findIndex((it) => it[0] === 'assets')).toBeLessThan(calls.findIndex((it) => it[0] === 'assetKind'));
+  });
+});
+
+describe('ExportToViewService.exportAssets', () => {
+  it('does not select or write a single-value type column or an asset-level format', async () => {
+    const asset = {
+      assetId: 1,
+      titlePublic: 'Asset',
+      isExtract: false,
+      createDate: new Date(),
+      receiptDate: null,
+      assetContacts: [],
+      isNatRel: false,
+      workgroupId: 1,
+      isPublic: true,
+      assetMainId: null,
+      sgsId: null,
+      geolDataInfo: null,
+      geolAuxDataInfo: null,
+      geolContactDataInfo: null,
+      municipality: null,
+    };
+    const findMany = jest.fn().mockResolvedValue([asset]);
+    const createMany = jest.fn().mockResolvedValue({ count: 1 });
+    const destinationPrisma = { asset: { createMany }, assetContact: { createMany } } as any;
+    const service = new ExportToViewService({ asset: { findMany } } as any, destinationPrisma);
+    (service as any).publicAssetConfigs.set(1, { workgroupId: 1, publishData: publishData({ general: true }) });
+    jest.spyOn(service as any, 'exportWorkflows').mockResolvedValue(undefined);
+
+    await (service as any).exportAssets([1]);
+
+    expect(findMany.mock.calls[0][0].select).not.toHaveProperty('assetKindItemCode');
+    expect(createMany.mock.calls[0][0].data[0]).not.toHaveProperty('assetKindItemCode');
+    expect(findMany.mock.calls[0][0].select).not.toHaveProperty('assetFormatItemCode');
+    expect(createMany.mock.calls[0][0].data[0]).not.toHaveProperty('assetFormatItemCode');
+  });
+});
+
+describe('ExportToViewService main asset references', () => {
+  interface SourceAsset {
+    assetId: number;
+    assetMainId: number | null;
+    references?: boolean;
+    eligible?: boolean;
+  }
+
+  const withoutMain = (from: number, to: number): SourceAsset[] =>
+    Array.from({ length: to - from + 1 }, (_, i) => ({ assetId: from + i, assetMainId: null }));
+
+  const foreignKeyViolation = () =>
+    Object.assign(new Error('Foreign key constraint violated: `asset_asset_main_id_fkey`'), { code: 'P2003' });
+
+  beforeEach(() => jest.mocked(log).mockClear());
+
+  /**
+   * Runs the real export loop against an in-memory destination that, like PostgreSQL, checks the
+   * non-deferrable `asset_main_id` foreign key at the end of each statement.
+   */
+  function setup(assets: SourceAsset[], options: { failCreateOnCall?: number } = {}) {
+    let source = assets;
+    const target = new Map<number, number | null>();
+    const createdBatches: number[][] = [];
+
+    const sourcePrisma = {
+      asset: {
+        findMany: jest.fn(async ({ where }: any) =>
+          source
+            .filter((asset) => where.assetId.in.includes(asset.assetId))
+            .map((asset) => ({ assetId: asset.assetId, assetMainId: asset.assetMainId, assetContacts: [] })),
+        ),
+      },
+    } as any;
+
+    const destinationPrisma = {
+      $executeRaw: jest.fn().mockResolvedValue(0),
+      asset: {
+        createMany: jest.fn(async ({ data }: { data: Array<{ assetId: number; assetMainId: number | null }> }) => {
+          if (options.failCreateOnCall === createdBatches.length + 1) {
+            throw new Error('insert failed');
+          }
+          const statementIds = new Set(data.map((row) => row.assetId));
+          if (
+            data.some(
+              (row) => row.assetMainId != null && !target.has(row.assetMainId) && !statementIds.has(row.assetMainId),
+            )
+          ) {
+            throw foreignKeyViolation();
+          }
+          data.forEach((row) => target.set(row.assetId, row.assetMainId ?? null));
+          createdBatches.push(data.map((row) => row.assetId));
+          return { count: data.length };
+        }),
+      },
+      assetContact: { createMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    } as any;
+
+    const service = new ExportToViewService(sourcePrisma, destinationPrisma);
+    jest.spyOn(service as any, 'findPublicAssetIds').mockImplementation(async () =>
+      source
+        .filter((asset) => asset.eligible !== false)
+        .map((asset) => ({
+          assetId: asset.assetId,
+          assetMainId: asset.assetMainId,
+          workgroupId: 1,
+          publishData: publishData({ references: asset.references ?? true }),
+        })),
+    );
+    jest.spyOn(service as any, 'exportItems').mockResolvedValue(undefined);
+    jest.spyOn(service as any, 'export').mockResolvedValue(undefined);
+    jest.spyOn(service as any, 'exportFiles').mockResolvedValue(undefined);
+    jest.spyOn(service as any, 'exportWorkflows').mockResolvedValue(undefined);
+    const exportSiblings = jest.spyOn(service as any, 'exportSiblings').mockResolvedValue(undefined);
+
+    const resetDestination = (next: SourceAsset[]) => {
+      source = next;
+      target.clear();
+      createdBatches.length = 0;
+    };
+
+    return { service, target, createdBatches, destinationPrisma, exportSiblings, resetDestination };
+  }
+
+  const loggedMessages = () => jest.mocked(log).mock.calls.map(([message]) => message);
+
+  it('sets a main asset that is exported in a later batch', async () => {
+    const { service, target } = setup([
+      { assetId: 1, assetMainId: 250 },
+      { assetId: 2, assetMainId: 1 },
+      ...withoutMain(3, 249),
+      { assetId: 250, assetMainId: null },
+    ]);
+
+    await service.exportToView();
+
+    expect(target.size).toBe(250);
+    expect(target.get(1)).toBe(250);
+    expect(target.get(2)).toBe(1);
+  });
+
+  it('sets references along a chain spanning several batches', async () => {
+    const { service, target } = setup([
+      ...withoutMain(1, 9),
+      { assetId: 10, assetMainId: 150 },
+      ...withoutMain(11, 149),
+      { assetId: 150, assetMainId: 260 },
+      ...withoutMain(151, 259),
+      { assetId: 260, assetMainId: 5 },
+      ...withoutMain(261, 300),
+    ]);
+
+    await service.exportToView();
+
+    expect(target.size).toBe(300);
+    expect(target.get(10)).toBe(150);
+    expect(target.get(150)).toBe(260);
+    expect(target.get(260)).toBe(5);
+  });
+
+  it('clears the reference when the main asset is not eligible', async () => {
+    const { service, target } = setup([
+      { assetId: 1, assetMainId: 900 },
+      { assetId: 900, assetMainId: null, eligible: false },
+    ]);
+
+    await service.exportToView();
+
+    expect([...target.entries()]).toEqual([[1, null]]);
+  });
+
+  it('clears the reference when the asset does not publish references', async () => {
+    const { service, target } = setup([
+      { assetId: 1, assetMainId: 2, references: false },
+      { assetId: 2, assetMainId: null },
+    ]);
+
+    await service.exportToView();
+
+    expect(target.get(1)).toBeNull();
+  });
+
+  it('keeps the reference when only the main asset does not publish references', async () => {
+    const { service, target } = setup([
+      { assetId: 1, assetMainId: 2 },
+      { assetId: 2, assetMainId: null, references: false },
+    ]);
+
+    await service.exportToView();
+
+    expect(target.get(1)).toBe(2);
+  });
+
+  it('omits and logs a self-reference but keeps references to that asset', async () => {
+    const { service, target, exportSiblings } = setup([
+      { assetId: 7, assetMainId: 7 },
+      { assetId: 8, assetMainId: 7 },
+    ]);
+
+    await expect(service.exportToView()).resolves.toBeUndefined();
+
+    expect(target.get(7)).toBeNull();
+    expect(target.get(8)).toBe(7);
+    expect(loggedMessages()).toContain('Omitting main asset reference 7 -> 7: part of a cycle.');
+    expect(exportSiblings).toHaveBeenCalled();
+  });
+
+  it('omits and logs every reference of cycles spanning batches and completes the export', async () => {
+    const assets: SourceAsset[] = [
+      { assetId: 1, assetMainId: 250 },
+      ...withoutMain(2, 49),
+      { assetId: 50, assetMainId: 150 },
+      ...withoutMain(51, 149),
+      { assetId: 150, assetMainId: 260 },
+      ...withoutMain(151, 249),
+      { assetId: 250, assetMainId: 1 },
+      ...withoutMain(251, 259),
+      { assetId: 260, assetMainId: 50 },
+      ...withoutMain(261, 300),
+    ];
+    const { service, target, exportSiblings, destinationPrisma } = setup(assets);
+
+    await expect(service.exportToView()).resolves.toBeUndefined();
+
+    expect(target.size).toBe(300);
+    expect([...target.values()].every((assetMainId) => assetMainId === null)).toBe(true);
+    expect(loggedMessages()).toEqual(
+      expect.arrayContaining([
+        'Omitting main asset reference 1 -> 250: part of a cycle.',
+        'Omitting main asset reference 250 -> 1: part of a cycle.',
+        'Omitting main asset reference 50 -> 150: part of a cycle.',
+        'Omitting main asset reference 150 -> 260: part of a cycle.',
+        'Omitting main asset reference 260 -> 50: part of a cycle.',
+      ]),
+    );
+    expect(exportSiblings).toHaveBeenCalled();
+    expect(destinationPrisma.$executeRaw).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps references into a cycle while omitting the cycle itself', async () => {
+    const { service, target } = setup([
+      { assetId: 1, assetMainId: 250 },
+      { assetId: 3, assetMainId: 1 },
+      { assetId: 4, assetMainId: 3 },
+      ...withoutMain(5, 249),
+      { assetId: 250, assetMainId: 1 },
+    ]);
+
+    await service.exportToView();
+
+    expect(target.get(1)).toBeNull();
+    expect(target.get(250)).toBeNull();
+    expect(target.get(3)).toBe(1);
+    expect(target.get(4)).toBe(3);
+    expect(loggedMessages().filter((message) => message.startsWith('Omitting'))).toHaveLength(2);
+  });
+
+  it('fails and logs the batch when inserting a later batch fails', async () => {
+    const { service, target, exportSiblings } = setup(
+      [{ assetId: 1, assetMainId: 250 }, ...withoutMain(2, 249), { assetId: 250, assetMainId: null }],
+      { failCreateOnCall: 3 },
+    );
+
+    await expect(service.exportToView()).rejects.toThrow('insert failed');
+
+    expect(target.size).toBe(200);
+    expect(loggedMessages()).toEqual(expect.arrayContaining([expect.stringMatching(/^Failed to create assets \[\d+/)]));
+    expect(exportSiblings).not.toHaveBeenCalled();
+  });
+
+  it('does not carry references or omissions over to a later run', async () => {
+    const { service, target, resetDestination } = setup([
+      { assetId: 1, assetMainId: 2 },
+      { assetId: 2, assetMainId: 1 },
+      { assetId: 3, assetMainId: 1 },
+    ]);
+    await service.exportToView();
+
+    resetDestination([
+      { assetId: 1, assetMainId: 2 },
+      { assetId: 2, assetMainId: null },
+      { assetId: 3, assetMainId: null },
+    ]);
+    jest.mocked(log).mockClear();
+    await service.exportToView();
+
+    expect([...target.entries()].sort(([a], [b]) => a - b)).toEqual([
+      [1, 2],
+      [2, null],
+      [3, null],
+    ]);
+    expect(loggedMessages().some((message) => message.startsWith('Omitting'))).toBe(false);
+  });
+
+  it('completes an empty export without touching asset references', async () => {
+    const { service, target, destinationPrisma } = setup([]);
+
+    await expect(service.exportToView()).resolves.toBeUndefined();
+
+    expect(target.size).toBe(0);
+    expect(destinationPrisma.asset.createMany).not.toHaveBeenCalled();
+  });
+
+  it('moves main assets into the batch of their first child and otherwise keeps asset ID order', async () => {
+    const { service, createdBatches } = setup([
+      { assetId: 1, assetMainId: 250 },
+      { assetId: 2, assetMainId: 1 },
+      ...withoutMain(3, 249),
+      { assetId: 250, assetMainId: null },
+    ]);
+    const ids = (from: number, to: number) => withoutMain(from, to).map(({ assetId }) => assetId);
+
+    await service.exportToView();
+
+    expect(createdBatches.map((batch) => [...batch].sort((a, b) => a - b))).toEqual([
+      [...ids(1, 99), 250],
+      ids(100, 199),
+      ids(200, 249),
+    ]);
+  });
+
+  it('selects the main asset id of public assets', async () => {
+    const queryRaw = jest.fn().mockResolvedValue([]);
+    const service = new ExportToViewService({ $queryRaw: queryRaw } as any, {} as any);
+
+    await (service as any).findPublicAssetIds();
+
+    const sql = (queryRaw.mock.calls[0][0] as string[]).join('?').replace(/\s+/g, ' ');
+    expect(sql).toContain('a.asset_main_id AS "assetMainId"');
   });
 });
 

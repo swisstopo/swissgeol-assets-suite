@@ -1,4 +1,5 @@
-import { Expose, Type } from 'class-transformer';
+import { WorkflowStatus } from '@swissgeol/ui-core';
+import { Expose, Transform, Type } from 'class-transformer';
 import { IsArray, IsBoolean, IsEnum, IsNumber, IsString, ValidateNested } from 'class-validator';
 import { AssetId } from '../../models/asset';
 import { LocalDate } from '../../models/base/local-date';
@@ -49,12 +50,15 @@ export class AssetSearchResultItemSchema extends Schema implements AssetSearchRe
   isPublic!: boolean;
 
   @Expose()
-  @IsString()
-  kindCode!: LocalizedItemCode;
+  @IsArray()
+  @IsString({ each: true })
+  kindCodes!: LocalizedItemCode[];
 
   @Expose()
-  @IsString()
-  formatCode!: LocalizedItemCode;
+  @Transform(({ value }) => value ?? [])
+  @IsArray()
+  @IsString({ each: true })
+  formatCodes!: LocalizedItemCode[];
 
   @Expose()
   @IsArray()
@@ -76,6 +80,14 @@ export class AssetSearchResultItemSchema extends Schema implements AssetSearchRe
   @Expose()
   @TransformLocalDate()
   createdAt!: LocalDate;
+
+  @Expose()
+  @IsEnum(WorkflowStatus)
+  workflowStatus!: WorkflowStatus;
+
+  @Expose()
+  @IsBoolean()
+  hasRequestedChanges!: boolean;
 }
 
 export class AssetSearchResultSchema extends Schema implements AssetSearchResult {

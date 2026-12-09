@@ -5,6 +5,7 @@ export const enTranslationMapping: AppTranslationMapping = {
   welcomeTo: 'Welcome to',
   accessForbidden: 'You do not have access to this application.',
   resourceForbidden: 'You do not have access to this resource.',
+  resourceNotFound: 'The requested resource does not exist.',
   ok: 'OK',
   submit: 'Submit',
   cancel: 'Cancel',
@@ -179,7 +180,6 @@ export const enTranslationMapping: AppTranslationMapping = {
         tabName: 'General',
         kind: 'Kind',
         language: 'Language',
-        format: 'Format',
         topic: 'Topic',
         topics: 'Topics',
         title: 'Title',
@@ -470,6 +470,9 @@ export const enTranslationMapping: AppTranslationMapping = {
         internal: 'Internal',
         restricted: 'Restricted',
       },
+    },
+    workflowStatus: {
+      name: 'Status',
     },
   },
   pageClassificationCodes: {

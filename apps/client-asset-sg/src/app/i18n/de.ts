@@ -3,6 +3,7 @@ export const deTranslationMapping = {
   welcomeTo: 'Willkommen bei',
   accessForbidden: 'Sie haben keinen Zugriff auf diese Applikation.',
   resourceForbidden: 'Sie haben keinen Zugriff auf diese Ressource.',
+  resourceNotFound: 'Die angeforderte Ressource existiert nicht.',
   ok: 'OK',
   submit: 'Absenden',
   cancel: 'Abbrechen',
@@ -179,7 +180,6 @@ export const deTranslationMapping = {
         tabName: 'Allgemein',
         kind: 'Typ',
         language: 'Sprache',
-        format: 'Format',
         topic: 'Thema',
         topics: 'Themen',
         title: 'Titel',
@@ -473,6 +473,9 @@ export const deTranslationMapping = {
         internal: 'Intern',
         restricted: 'Gesperrt',
       },
+    },
+    workflowStatus: {
+      name: 'Status',
     },
   },
   pageClassificationCodes: {

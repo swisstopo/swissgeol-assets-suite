@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Added
+
+- An asset can now have multiple asset types. The "Type" field in the editor is a checkbox multiselect like "Language", and the search details, the result table, the CSV export and the GeoPackage export show every selected type. Existing assets keep their current type.
+- The map has a new "Workflow status" layer that colors assets by their workflow status (Draft, In review, Reviewed, Requested changes, Published). After deploying, a full Elasticsearch reindex is needed for the colors to show up.
+
+### Changed
+
+- The API and the search index now use `kindCodes` (a list) instead of `kindCode` for the asset types of an asset. After deploying, a full Elasticsearch reindex must take place, otherwise searching and filtering by asset type returns no results until it has run.
+- Synchronization (`sync-extern` and `export-to-view`) copies all asset types of an asset. Both databases must be migrated before the next synchronization.
+- The nightly PROD to PROD-View sync now publishes released assets of all workgroups instead of only swisstopo. The `SOURCE_WORKGROUP_IDS` / `DESTINATION_WORKGROUP_IDS` settings were removed.
+
 ## v.1.23.1
 
 ### Security
@@ -28,6 +39,12 @@
 - Uploading multiple files at once no longer causes indexing conflicts that made some files fail.
 - Synchronization of assets from the external database is more reliable: deleted assets are not re-synced; on failure the sync transaction is rolled back.
 - The PROD-View sync no longer aborts when a main asset is exported in a later batch than its child. Main asset references that form a cycle are omitted and logged.
+
+## v.1.22.1
+
+### Security
+
+- Updated Node.js to 22.23.4 in the API, sync and client build images and in the CI pipeline, addressing the October 2026 Node.js security releases.
 
 ## v.1.22.0
 

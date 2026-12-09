@@ -5,6 +5,7 @@ export const itTranslationMapping: AppTranslationMapping = {
   welcomeTo: 'Benvenuto su',
   accessForbidden: 'Non ha accesso a questa applicazione.',
   resourceForbidden: 'Non ha accesso a questa risorsa.',
+  resourceNotFound: 'La risorsa richiesta non esiste.',
   ok: 'OK',
   submit: 'Invia',
   cancel: 'Annulla',
@@ -179,7 +180,6 @@ export const itTranslationMapping: AppTranslationMapping = {
         tabName: 'Generale',
         kind: 'Tipo',
         language: 'Lingua',
-        format: 'Formato',
         topic: 'Tema',
         topics: 'Temi',
         title: 'Titolo',
@@ -472,6 +472,9 @@ export const itTranslationMapping: AppTranslationMapping = {
         internal: 'Interno',
         restricted: 'Limitato',
       },
+    },
+    workflowStatus: {
+      name: 'Stato',
     },
   },
   pageClassificationCodes: {

@@ -15,8 +15,8 @@ const minimal: Asset = {
   isPublic: false,
   restrictionDate: null,
   legacyData: null,
-  formatCode: 'binary',
-  kindCode: 'location',
+  formatCodes: [],
+  kindCodes: ['location'],
   languageCodes: [],
   isOfNationalInterest: false,
   nationalInterestTypeCodes: [],
@@ -32,6 +32,7 @@ const minimal: Asset = {
   createdAt: LocalDate.of(2025, 2, 1),
   receivedAt: LocalDate.of(2025, 4, 3),
   workflowStatus: WorkflowStatus.Draft,
+  hasRequestedChanges: false,
 };
 
 fileFixtures.registerSampleReport(minimal);
@@ -43,8 +44,8 @@ const hauteSorne2dSeismic2023AcquisitionAndProcessingReport: Asset = {
   isPublic: true,
   restrictionDate: null,
   legacyData: null,
-  formatCode: 'pdf',
-  kindCode: 'report',
+  formatCodes: [],
+  kindCodes: ['report'],
   languageCodes: [LanguageCode.English],
   isOfNationalInterest: true,
   nationalInterestTypeCodes: ['partiConf'],
@@ -73,6 +74,7 @@ const hauteSorne2dSeismic2023AcquisitionAndProcessingReport: Asset = {
   createdAt: LocalDate.of(2023, 8, 22),
   receivedAt: LocalDate.of(2024, 2, 9),
   workflowStatus: WorkflowStatus.Reviewed,
+  hasRequestedChanges: false,
 };
 
 /**

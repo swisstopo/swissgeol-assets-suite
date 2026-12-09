@@ -7,9 +7,12 @@ import {
   AssetSearchUsageCode,
   ElasticsearchAsset,
   LanguageCode,
+  LegalDocCode,
   LocalDate,
   PageStats,
   SearchType,
+  User,
+  WorkflowStatus,
 } from '@asset-sg/shared/v2';
 import { faker } from '@faker-js/faker';
 
@@ -21,6 +24,8 @@ import { assetKindItems } from '../../../../../../test/data/asset-kind-item';
 import { languageItems } from '../../../../../../test/data/language-items';
 // eslint-disable-next-line @nx/enforce-module-boundaries
 import { manCatLabelItems } from '../../../../../../test/data/man-cat-label-item';
+// eslint-disable-next-line @nx/enforce-module-boundaries
+import { createTestFile, setupContractLegalDocItem } from '../../../../../../test/file-fixtures';
 // eslint-disable-next-line @nx/enforce-module-boundaries
 import { clearPrismaAssets, setupDB } from '../../../../../../test/setup-db';
 
@@ -35,6 +40,7 @@ import { PrismaService } from '@/core/prisma.service';
 import { fakeContact, fakeCreateAssetData, fakeUserData } from '@/features/assets/asset.fake';
 import { CreateAssetDataWithCreator } from '@/features/assets/asset.model';
 import { FileRepo } from '@/features/assets/files/file.repo';
+import { WorkflowRepo } from '@/features/assets/workflow/workflow.repo';
 import { GeometryDetailRepo } from '@/features/geometries/geometry-detail.repo';
 import { GeometryRepo } from '@/features/geometries/geometry.repo';
 import { UserRepo } from '@/features/users/user.repo';
@@ -47,6 +53,7 @@ describe(AssetSearchService, () => {
   const geometryRepo = new GeometryRepo(prisma);
   const geometryDetailRepo = new GeometryDetailRepo(prisma);
   const userRepo = new UserRepo(prisma);
+  const workflowRepo = new WorkflowRepo(prisma);
   const service = new AssetSearchService(elastic);
   const writerService = new SearchWriterService(elastic, prisma, assetRepo, geometryRepo, geometryDetailRepo);
 
@@ -84,14 +91,19 @@ describe(AssetSearchService, () => {
       id: asset.id,
       title: asset.title,
       isPublic: asset.isPublic,
-      formatCode: asset.formatCode,
-      kindCode: asset.kindCode,
+      formatCodes: asset.formatCodes,
+      kindCodes: asset.kindCodes,
       topicCodes: asset.topicCodes,
       contacts: asset.contacts,
       createdAt: asset.createdAt,
       geometries: [],
+      workflowStatus: asset.workflowStatus,
+      hasRequestedChanges: asset.hasRequestedChanges,
     };
   };
+
+  const createItemWithKinds = (user: User, kindCodes: string[]): Promise<AssetSearchResultItem> =>
+    createItem({ ...fakeCreateAssetData(), kindCodes, creatorId: user.id });
 
   const assertHit = (hit: ElasticsearchAsset, asset: Asset): void => {
     expect(hit.id).toEqual(asset.id);
@@ -99,7 +111,7 @@ describe(AssetSearchService, () => {
     expect(hit.originalTitle).toEqual(asset.originalTitle);
     expect(hit.sgsId).toEqual(asset.legacyData?.sgsId ?? null);
     expect(hit.createdAt).toEqual(asset.createdAt.toString());
-    expect(hit.kindCode).toEqual(asset.kindCode);
+    expect(hit.kindCodes).toEqual(asset.kindCodes);
     expect(hit.usageCode).toEqual(asset.isPublic ? AssetSearchUsageCode.Public : AssetSearchUsageCode.Internal);
     expect(hit.authorIds).toEqual([]);
     expect(hit.contactNames).toEqual([]);
@@ -130,6 +142,131 @@ describe(AssetSearchService, () => {
 
       const hit = response.hits.hits[0]._source as ElasticsearchAsset;
       assertHit(hit, asset);
+    });
+  });
+
+  describe('file formats', () => {
+    beforeAll(async () => {
+      await setupContractLegalDocItem(prisma);
+    });
+
+    const createUserAndAsset = async (register = false) => {
+      const user = await userRepo.create(fakeUserData());
+      const data = { ...fakeCreateAssetData(), title: faker.string.uuid(), creatorId: user.id };
+      const asset = register ? await create(data) : await assetRepo.create(data);
+      return { user, asset };
+    };
+
+    const searchByTitle = async (title: string, user: User): Promise<AssetSearchResult> =>
+      service.search({ type: SearchType.Asset, text: title }, user);
+
+    const registerReloaded = async (id: number): Promise<void> => {
+      const asset = await assetRepo.find(id);
+      if (asset == null) {
+        throw new Error(`asset ${id} not found`);
+      }
+      await writerService.register(asset);
+    };
+
+    it('indexes the distinct formats of non-legal files and updates them when files change', async () => {
+      // Given
+      const { user, asset } = await createUserAndAsset();
+      await createTestFile(prisma, asset.id, { name: 'data.csv', formatCode: 'db' });
+      await createTestFile(prisma, asset.id, { name: 'report.pdf' });
+      const secondPdf = await createTestFile(prisma, asset.id, { name: 'appendix.pdf' });
+      await createTestFile(prisma, asset.id, {
+        name: 'contract.pdf',
+        formatCode: 'textAnalog',
+        legalDocItemCode: LegalDocCode.Contract,
+      });
+
+      // When
+      await registerReloaded(asset.id);
+
+      // Then
+      const result = await searchByTitle(asset.title, user);
+      expect(result.data).toHaveLength(1);
+      expect(result.data[0].formatCodes).toEqual(['pdf', 'db']);
+
+      // When a file's format is changed
+      await prisma.file.update({ where: { id: secondPdf.id }, data: { assetFormatItemCode: 'las' } });
+      await registerReloaded(asset.id);
+
+      // Then
+      expect((await searchByTitle(asset.title, user)).data[0].formatCodes).toEqual(['pdf', 'las', 'db']);
+    });
+
+    it('indexes an empty format list for an asset with only legal files', async () => {
+      // Given
+      const { user, asset } = await createUserAndAsset();
+      await createTestFile(prisma, asset.id, { name: 'contract.pdf', legalDocItemCode: LegalDocCode.Contract });
+
+      // When
+      await registerReloaded(asset.id);
+
+      // Then
+      const result = await searchByTitle(asset.title, user);
+      expect(result.data).toHaveLength(1);
+      expect(result.data[0].formatCodes).toEqual([]);
+    });
+
+    it('returns an empty format list for documents indexed without formats', async () => {
+      // Given
+      const { user, asset } = await createUserAndAsset(true);
+      const stored = await elastic.get<ElasticsearchAsset>({ index: ASSET_ELASTIC_INDEX, id: `${asset.id}` });
+      const staleData = JSON.parse(stored._source?.data ?? '{}');
+      delete staleData.formatCodes;
+      await elastic.update({
+        index: ASSET_ELASTIC_INDEX,
+        id: `${asset.id}`,
+        doc: { data: JSON.stringify({ ...staleData, formatCode: 'pdf' }) },
+        refresh: true,
+      });
+
+      // When
+      const result = await searchByTitle(asset.title, user);
+
+      // Then
+      expect(result.data).toHaveLength(1);
+      expect(result.data[0].formatCodes).toEqual([]);
+      expect(result.data[0]).not.toHaveProperty('formatCode');
+    });
+  });
+
+  describe('workflow fields', () => {
+    const searchAll = async (user: User, decode: boolean) =>
+      (await service.search({ type: SearchType.Asset }, user, { decode })).data;
+
+    it('indexes the status and the requested-changes flag of an asset', async () => {
+      const user = await userRepo.create(fakeUserData());
+      const asset = await create({ ...fakeCreateAssetData(), creatorId: user.id });
+
+      for (const decode of [true, false]) {
+        const [item] = await searchAll(user, decode);
+        expect(item.id).toEqual(asset.id);
+        expect(item.workflowStatus).toEqual(WorkflowStatus.Draft);
+        expect(item.hasRequestedChanges).toEqual(false);
+      }
+    });
+
+    it('updates the indexed fields when the workflow changes and the asset is registered again', async () => {
+      const user = await userRepo.create(fakeUserData());
+      const asset = await create({ ...fakeCreateAssetData(), creatorId: user.id });
+
+      const { asset: updatedAsset } = await workflowRepo.change(asset.id, {
+        creatorId: user.id,
+        comment: null,
+        hasRequestedChanges: true,
+        from: { status: WorkflowStatus.Draft, assigneeId: user.id },
+        to: { status: WorkflowStatus.InReview, assigneeId: user.id },
+      });
+      await writerService.register(updatedAsset);
+
+      for (const decode of [true, false]) {
+        const [item] = await searchAll(user, decode);
+        expect(item.workflowStatus).toEqual(WorkflowStatus.InReview);
+        expect(item.hasRequestedChanges).toEqual(true);
+      }
     });
   });
 
@@ -312,9 +449,7 @@ describe(AssetSearchService, () => {
 
     it('finds assets by languageCode', async () => {
       // Given
-      const code1 = languageItems[0].languageItemCode as LanguageCode;
-      const code2 = languageItems[1].languageItemCode as LanguageCode;
-      const code3 = languageItems[2].languageItemCode as LanguageCode;
+      const [code1, code2, code3] = languageItems.map((it) => it.languageItemCode as LanguageCode);
       const asset = await createItem({
         ...fakeCreateAssetData(),
         languageCodes: [code1],
@@ -345,19 +480,13 @@ describe(AssetSearchService, () => {
       assertSingleResult(result, asset);
     });
 
-    it('finds assets by kindCode', async () => {
+    it('finds assets by kindCodes', async () => {
       // Given
-      const code1 = assetKindItems[0].assetKindItemCode;
-      const code2 = assetKindItems[1].assetKindItemCode;
-      const code3 = assetKindItems[2].assetKindItemCode;
+      const [code1, code2, code3] = assetKindItems.map((it) => it.assetKindItemCode);
       const user = await userRepo.create(fakeUserData());
-      const asset = await createItem({
-        ...fakeCreateAssetData(),
-        kindCode: code1,
-        creatorId: user.id,
-      });
-      await createItem({ ...fakeCreateAssetData(), kindCode: code2, creatorId: user.id });
-      await createItem({ ...fakeCreateAssetData(), kindCode: code3, creatorId: user.id });
+      const asset = await createItemWithKinds(user, [code1]);
+      await createItemWithKinds(user, [code2]);
+      await createItemWithKinds(user, [code3]);
 
       // When
       const result = await service.search(
@@ -372,11 +501,54 @@ describe(AssetSearchService, () => {
       assertSingleResult(result, asset);
     });
 
+    it('finds assets that have several types by any one of them', async () => {
+      // Given
+      const [code1, code2, code3] = assetKindItems.map((it) => it.assetKindItemCode);
+      const user = await userRepo.create(fakeUserData());
+      const multiple = await createItemWithKinds(user, [code1, code2]);
+      await createItemWithKinds(user, [code3]);
+
+      // When
+      const byFirst = await service.search({ type: SearchType.Asset, kindCodes: [code1] }, user);
+      const bySecond = await service.search({ type: SearchType.Asset, kindCodes: [code2] }, user);
+
+      // Then
+      assertSingleResult(byFirst, multiple);
+      assertSingleResult(bySecond, multiple);
+    });
+
+    it('finds assets matching any of several selected types', async () => {
+      // Given
+      const [code1, code2, code3, code4] = assetKindItems.map((it) => it.assetKindItemCode);
+      const user = await userRepo.create(fakeUserData());
+      await createItemWithKinds(user, [code1, code2]);
+      await createItemWithKinds(user, [code3]);
+      await createItemWithKinds(user, [code4]);
+
+      // When
+      const result = await service.search({ type: SearchType.Asset, kindCodes: [code2, code3] }, user);
+
+      // Then
+      expect(result.page.total).toEqual(2);
+    });
+
+    it('does not duplicate assets that match several of the selected types', async () => {
+      // Given
+      const [code1, code2, code3] = assetKindItems.map((it) => it.assetKindItemCode);
+      const user = await userRepo.create(fakeUserData());
+      const multiple = await createItemWithKinds(user, [code1, code2]);
+      await createItemWithKinds(user, [code3]);
+
+      // When
+      const result = await service.search({ type: SearchType.Asset, kindCodes: [code1, code2] }, user);
+
+      // Then
+      assertSingleResult(result, multiple);
+    });
+
     it('finds assets by topicCode', async () => {
       // Given
-      const code1 = manCatLabelItems[0].manCatLabelItemCode;
-      const code2 = manCatLabelItems[1].manCatLabelItemCode;
-      const code3 = manCatLabelItems[2].manCatLabelItemCode;
+      const [code1, code2, code3] = manCatLabelItems.map((it) => it.manCatLabelItemCode);
       const user = await userRepo.create(fakeUserData());
       const asset = await createItem({
         ...fakeCreateAssetData(),
@@ -479,12 +651,7 @@ describe(AssetSearchService, () => {
   describe('aggregate', () => {
     const assertSingleStats = (stats: AssetSearchStats, asset: Asset): void => {
       expect(stats).not.toBeNull();
-      expect(stats.kindCodes).toEqual([
-        {
-          value: asset.kindCode,
-          count: 1,
-        },
-      ]);
+      expect(stats.kindCodes).toEqual(asset.kindCodes.map((it) => ({ value: it, count: 1 })));
       expect(stats.languageCodes).toEqual(
         asset.languageCodes.length === 0
           ? [
@@ -551,6 +718,30 @@ describe(AssetSearchService, () => {
 
       // Then
       assertSingleStats(result, asset);
+    });
+  });
+
+  describe('aggregate with several types', () => {
+    it('counts an asset once for each of its types', async () => {
+      // Given
+      const [code1, code2, code3] = assetKindItems.map((it) => it.assetKindItemCode);
+      const user = await userRepo.create(fakeUserData());
+      await createItemWithKinds(user, [code1, code2]);
+      await createItemWithKinds(user, [code2, code3]);
+
+      // When
+      const result = await service.aggregate({ type: SearchType.Asset }, user);
+
+      // Then
+      expect(result.total).toEqual(2);
+      expect(result.kindCodes).toEqual(
+        expect.arrayContaining([
+          { value: code1, count: 1 },
+          { value: code2, count: 2 },
+          { value: code3, count: 1 },
+        ]),
+      );
+      expect(result.kindCodes).toHaveLength(3);
     });
   });
 

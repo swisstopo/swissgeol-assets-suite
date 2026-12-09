@@ -48,7 +48,8 @@
           bindLabel="name"
           bindKey="code"
           isRequired
-          formControlName="kindCode"
+          multiple
+          formControlName="kindCodes"
         />
       }
       @if (languages$ | async; as languages) {
@@ -61,16 +62,6 @@
           [ngModel]="selectedLanguageCodes"
           (ngModelChange)="setLanguageCodes($event)"
           [ngModelOptions]="{ standalone: true }"
-        />
-      }
-      @if (assetFormats$ | async; as assetFormats) {
-        <asset-sg-select
-          [title]="'edit.tabs.general.format' | translate"
-          [values]="assetFormats"
-          bindLabel="name"
-          bindKey="code"
-          isRequired
-          formControlName="formatCode"
         />
       }
     </div>

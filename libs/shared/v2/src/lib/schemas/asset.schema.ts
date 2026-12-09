@@ -1,6 +1,7 @@
 import { WorkflowStatus } from '@swissgeol/ui-core';
 import { Type } from 'class-transformer';
 import {
+  ArrayNotEmpty,
   IsArray,
   IsBoolean,
   IsEnum,
@@ -96,11 +97,13 @@ export class AssetSchema extends Schema implements Asset {
   @Type(() => AssetLegacyDataSchema)
   legacyData!: AssetLegacyData | null;
 
-  @IsString()
-  formatCode!: LocalizedItemCode;
+  @IsArray()
+  @IsString({ each: true })
+  formatCodes!: LocalizedItemCode[];
 
-  @IsString()
-  kindCode!: LocalizedItemCode;
+  @IsArray()
+  @IsString({ each: true })
+  kindCodes!: LocalizedItemCode[];
 
   @IsArray()
   @IsEnum(LanguageCode, { each: true })
@@ -165,6 +168,8 @@ export class AssetSchema extends Schema implements Asset {
   receivedAt!: LocalDate | null;
 
   workflowStatus!: WorkflowStatus;
+
+  hasRequestedChanges!: boolean;
 }
 
 class AssetDataSchema extends Schema implements AssetData {
@@ -187,11 +192,10 @@ class AssetDataSchema extends Schema implements AssetData {
   @IsNullable()
   restrictionDate!: LocalDate | null;
 
-  @IsString()
-  formatCode!: LocalizedItemCode;
-
-  @IsString()
-  kindCode!: LocalizedItemCode;
+  @IsArray()
+  @ArrayNotEmpty()
+  @IsString({ each: true })
+  kindCodes!: LocalizedItemCode[];
 
   @IsArray()
   @IsEnum(LanguageCode, { each: true })

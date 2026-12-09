@@ -4,11 +4,13 @@ import {
   AssetData,
   AssetId,
   AssetLegacyData,
+  getAssetFormatCodes,
   isNotPersisted,
   isPersisted,
   LanguageCode,
   LinkedAsset,
   LocalDate,
+  LocalizedItemCode,
   mapWorkflowStatusFromPrisma,
   UpdateAssetData,
 } from '@asset-sg/shared/v2';
@@ -44,8 +46,12 @@ export const assetSelection = {
 
   ...legacyDataSelection,
 
-  assetFormatItemCode: true,
-  assetKindItemCode: true,
+  assetKinds: {
+    select: {
+      assetKindItemCode: true,
+    },
+    orderBy: { assetKindItemCode: 'asc' },
+  },
   assetLanguages: {
     select: {
       languageItemCode: true,
@@ -105,47 +111,52 @@ export const assetSelection = {
   workflow: {
     select: {
       status: true,
+      hasRequestedChanges: true,
     },
   },
 } satisfies Prisma.AssetSelect;
 
-export const parseAssetFromPrisma = (data: SelectedAsset): Asset => ({
-  id: data.assetId,
-  title: data.titlePublic,
-  originalTitle: data.titleOriginal,
-  isOfNationalInterest: data.isNatRel,
-  isPublic: data.isPublic,
-  restrictionDate: data.restrictionDate ? LocalDate.fromDate(data.restrictionDate) : null,
-  legacyData: parseLegacyDataFromPrisma(data),
-  formatCode: data.assetFormatItemCode,
-  kindCode: data.assetKindItemCode,
-  languageCodes: data.assetLanguages.map((it) => it.languageItemCode as LanguageCode),
-  nationalInterestTypeCodes: data.typeNatRels.map((it) => it.natRelItemCode),
-  topicCodes: data.manCatLabelRefs.map((it) => it.manCatLabelItemCode),
-  identifiers: data.ids.map((it) => ({
-    id: it.idId,
-    value: it.id,
-    description: it.description,
-  })),
-  files: data.files.map((it) => mapAssetFileFromPrisma(it)),
-  contacts: data.assetContacts.map((it) => ({
-    id: it.contactId,
-    role: it.role as AssetContactRole,
-  })),
-  parent: data.assetMain === null ? null : parseLinkedAsset(data.assetMain),
-  children: data.subordinateAssets.map(parseLinkedAsset),
-  siblings: [
-    ...data.siblingXAssets.map((it) => parseLinkedAsset(it.assetY)),
-    ...data.siblingYAssets.map((it) => parseLinkedAsset(it.assetX)),
-  ],
-  workgroupId: data.workgroupId,
-  creatorId: data.creatorId,
-  createdAt: LocalDate.fromDate(data.createDate),
-  receivedAt: data.receiptDate ? LocalDate.fromDate(data.receiptDate) : null,
-  // Defensive fallback: the previous nonNullAssertion caused the app to crash (see https://github.com/swisstopo/swissgeol-assets-suite/issues/702)
-  // We default to 'Draft' if the workflow is missing, though this should not happen under normal operation.
-  workflowStatus: mapWorkflowStatusFromPrisma(data.workflow?.status ?? 'Draft'),
-});
+export const parseAssetFromPrisma = (data: SelectedAsset): Asset => {
+  const files = data.files.map((it) => mapAssetFileFromPrisma(it));
+  return {
+    id: data.assetId,
+    title: data.titlePublic,
+    originalTitle: data.titleOriginal,
+    isOfNationalInterest: data.isNatRel,
+    isPublic: data.isPublic,
+    restrictionDate: data.restrictionDate ? LocalDate.fromDate(data.restrictionDate) : null,
+    legacyData: parseLegacyDataFromPrisma(data),
+    formatCodes: getAssetFormatCodes(files),
+    kindCodes: data.assetKinds.map((it) => it.assetKindItemCode),
+    languageCodes: data.assetLanguages.map((it) => it.languageItemCode as LanguageCode),
+    nationalInterestTypeCodes: data.typeNatRels.map((it) => it.natRelItemCode),
+    topicCodes: data.manCatLabelRefs.map((it) => it.manCatLabelItemCode),
+    identifiers: data.ids.map((it) => ({
+      id: it.idId,
+      value: it.id,
+      description: it.description,
+    })),
+    files,
+    contacts: data.assetContacts.map((it) => ({
+      id: it.contactId,
+      role: it.role as AssetContactRole,
+    })),
+    parent: data.assetMain === null ? null : parseLinkedAsset(data.assetMain),
+    children: data.subordinateAssets.map(parseLinkedAsset),
+    siblings: [
+      ...data.siblingXAssets.map((it) => parseLinkedAsset(it.assetY)),
+      ...data.siblingYAssets.map((it) => parseLinkedAsset(it.assetX)),
+    ],
+    workgroupId: data.workgroupId,
+    creatorId: data.creatorId,
+    createdAt: LocalDate.fromDate(data.createDate),
+    receivedAt: data.receiptDate ? LocalDate.fromDate(data.receiptDate) : null,
+    // Defensive fallback: the previous nonNullAssertion caused the app to crash (see https://github.com/swisstopo/swissgeol-assets-suite/issues/702)
+    // We default to 'Draft' if the workflow is missing, though this should not happen under normal operation.
+    workflowStatus: mapWorkflowStatusFromPrisma(data.workflow?.status ?? 'Draft'),
+    hasRequestedChanges: data.workflow?.hasRequestedChanges ?? false,
+  };
+};
 
 const parseLegacyDataFromPrisma = (data: SelectedLegacyData): AssetLegacyData | null => {
   const legacyData: AssetLegacyData = {
@@ -170,16 +181,6 @@ const mapDataToPrisma = (data: AssetData) =>
     isNatRel: data.isOfNationalInterest,
     isPublic: data.isPublic,
     restrictionDate: data.restrictionDate ? data.restrictionDate.toDate() : null,
-    assetFormatItem: {
-      connect: {
-        assetFormatItemCode: data.formatCode,
-      },
-    },
-    assetKindItem: {
-      connect: {
-        assetKindItemCode: data.kindCode,
-      },
-    },
 
     workgroup: {
       connect: {
@@ -193,6 +194,14 @@ const mapDataToPrisma = (data: AssetData) =>
 export const mapAssetDataToPrismaCreate = (data: CreateAssetDataWithCreator): Prisma.AssetCreateInput => ({
   ...mapDataToPrisma(data),
   isExtract: false,
+  assetKinds: {
+    createMany: {
+      data: data.kindCodes.map((code) => ({
+        assetKindItemCode: code,
+      })),
+      skipDuplicates: true,
+    },
+  },
   assetLanguages: {
     createMany: {
       data: data.languageCodes.map((code) => ({
@@ -277,6 +286,7 @@ export const mapAssetDataToPrismaCreate = (data: CreateAssetDataWithCreator): Pr
 
 export const mapAssetDataToPrismaUpdate = (id: AssetId, data: UpdateAssetData): Prisma.AssetUpdateInput => ({
   ...mapDataToPrisma(data),
+  assetKinds: mapAssetKindsToPrismaUpdate(id, data.kindCodes),
   assetLanguages: mapAssetLanguagesToPrismaUpdate(id, data.languageCodes),
   typeNatRels: {
     // We can't detect which typeNatRels are already mapped as they use a separate id number which we do not use outside the database.
@@ -331,15 +341,28 @@ export const mapAssetDataToPrismaUpdate = (id: AssetId, data: UpdateAssetData): 
         notIn: data.files.map((it) => it.id),
       },
     },
-    updateMany: data.files.map((it) => ({
-      where: { id: it.id, assetId: id },
-      data: {
-        legalDocItemCode: it.legalDocCode,
-        pageRangeClassifications: it.pageRangeClassifications
-          ? (it.pageRangeClassifications as unknown as Prisma.JsonArray)
-          : Prisma.JsonNull,
+    updateMany: data.files.flatMap((it) => [
+      {
+        where: { id: it.id, assetId: id },
+        data: {
+          legalDocItemCode: it.legalDocCode,
+          pageRangeClassifications: it.pageRangeClassifications
+            ? (it.pageRangeClassifications as unknown as Prisma.JsonArray)
+            : Prisma.JsonNull,
+        },
       },
-    })),
+      ...(it.formatCode === undefined
+        ? []
+        : [
+            {
+              where: { id: it.id, assetId: id, assetFormatItemCode: { not: it.formatCode } },
+              data: {
+                assetFormatItemCode: it.formatCode,
+                isFormatOverridden: true,
+              },
+            },
+          ]),
+    ]),
   },
   assetContacts: {
     deleteMany: {
@@ -409,6 +432,22 @@ export const mapAssetDataToPrismaUpdate = (id: AssetId, data: UpdateAssetData): 
         })),
       skipDuplicates: true,
     },
+  },
+});
+
+export const mapAssetKindsToPrismaUpdate = (
+  assetId: AssetId,
+  codes: LocalizedItemCode[],
+): Prisma.AssetKindUpdateManyWithoutAssetNestedInput => ({
+  deleteMany: {
+    assetId,
+    assetKindItemCode: { notIn: codes },
+  },
+  createMany: {
+    data: codes.map((code) => ({
+      assetKindItemCode: code,
+    })),
+    skipDuplicates: true,
   },
 });
 

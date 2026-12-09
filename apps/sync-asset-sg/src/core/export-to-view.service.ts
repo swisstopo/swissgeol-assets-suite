@@ -1,5 +1,5 @@
 import { Prisma, PrismaClient } from '@prisma/client';
-import { FILE_CHUNK_SIZE, SyncConfig } from './config';
+import { FILE_CHUNK_SIZE } from './config';
 import { log } from './log';
 
 /**
@@ -19,8 +19,6 @@ type PublishedAssetSelection = Prisma.AssetGetPayload<{
     receiptDate: true;
     assetContacts: true;
     isNatRel: true;
-    assetKindItemCode: true;
-    assetFormatItemCode: true;
     workgroupId: true;
     isPublic: true;
     assetMainId: true;
@@ -93,15 +91,13 @@ function orderMainAssetsFirst<T extends { assetId: number }>(assets: T[], mainAs
 }
 
 export class ExportToViewService {
-  private readonly allowedWorkgroupIds: number[];
   private readonly publicAssetConfigs: Map<number, Omit<AssetInfo, 'assetId' | 'assetMainId'>> = new Map();
   private readonly mainAssetIds: Map<number, number> = new Map();
 
   private readonly sourcePrisma: PrismaClient;
   private readonly destinationPrisma: PrismaClient;
 
-  constructor(sourcePrisma: PrismaClient, destinationPrisma: PrismaClient, config: SyncConfig) {
-    this.allowedWorkgroupIds = config.source.allowedWorkgroupIds;
+  constructor(sourcePrisma: PrismaClient, destinationPrisma: PrismaClient) {
     this.sourcePrisma = sourcePrisma;
     this.destinationPrisma = destinationPrisma;
   }
@@ -133,6 +129,7 @@ export class ExportToViewService {
       const assetIds = batch.map((item) => item.assetId);
       await this.exportAssets(assetIds);
       await this.exportFiles(assetIds);
+      await this.export('assetKind', 'assetId', assetIds, true);
       await this.export('assetLanguage', 'assetId', assetIds, true);
 
       await this.export('manCatLabelRef', 'assetId', assetIds, true);
@@ -189,8 +186,6 @@ export class ExportToViewService {
         receiptDate: true,
         assetContacts: true,
         isNatRel: true,
-        assetKindItemCode: true,
-        assetFormatItemCode: true,
         workgroupId: true,
         isPublic: true,
         assetMainId: true,
@@ -467,7 +462,6 @@ export class ExportToViewService {
                                                            LEFT JOIN workflow_selection ws ON w.approval_id = ws.id
                                                     WHERE a.is_public
                                                       AND w.status = 'Published'
-                                                      AND workgroup_id IN (${Prisma.join(this.allowedWorkgroupIds)})
                                                     ORDER BY a.asset_id
     `;
   }
