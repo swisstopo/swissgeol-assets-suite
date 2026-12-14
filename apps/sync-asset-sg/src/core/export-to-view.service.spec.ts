@@ -370,6 +370,29 @@ describe('ExportToViewService.exportToView', () => {
     expect(exportAssets).toHaveBeenCalledWith([1, 2, 3, 4]);
   });
 
+  it('removes the migration-seeded Sync workgroup before exporting the source workgroups', async () => {
+    const order: string[] = [];
+    const executeRaw = jest.fn().mockImplementation(async (strings: TemplateStringsArray) => {
+      order.push(strings.join('?').trim());
+      return 0;
+    });
+    const service = new ExportToViewService({} as any, { $executeRaw: executeRaw } as any);
+    jest
+      .spyOn(service as any, 'findPublicAssetIds')
+      .mockResolvedValue([{ assetId: 1, workgroupId: 1, publishData: publishData() }]);
+    jest.spyOn(service as any, 'exportItems').mockResolvedValue(undefined);
+    jest.spyOn(service as any, 'export').mockImplementation(async (table: any) => void order.push(`export ${table}`));
+    jest.spyOn(service as any, 'exportSiblings').mockResolvedValue(undefined);
+    jest.spyOn(service as any, 'exportAssets').mockResolvedValue(undefined);
+    jest.spyOn(service as any, 'exportFiles').mockResolvedValue(undefined);
+
+    await service.exportToView();
+
+    const deleteIndex = order.indexOf(`DELETE FROM "workgroup" WHERE "name" = 'Sync'`);
+    expect(deleteIndex).toBeGreaterThanOrEqual(0);
+    expect(deleteIndex).toBeLessThan(order.indexOf('export workgroup'));
+  });
+
   it('completes without exporting workgroups or assets when no asset is eligible', async () => {
     const workgroupFindMany = jest.fn().mockResolvedValue([]);
     const workgroupCreateMany = jest.fn().mockResolvedValue({ count: 0 });
@@ -675,7 +698,7 @@ describe('ExportToViewService main asset references', () => {
       ]),
     );
     expect(exportSiblings).toHaveBeenCalled();
-    expect(destinationPrisma.$executeRaw).toHaveBeenCalledTimes(2);
+    expect(destinationPrisma.$executeRaw).toHaveBeenCalledTimes(3);
   });
 
   it('keeps references into a cycle while omitting the cycle itself', async () => {
@@ -967,7 +990,7 @@ describe('ExportToViewService main asset references', () => {
       ]),
     );
     expect(exportSiblings).toHaveBeenCalled();
-    expect(destinationPrisma.$executeRaw).toHaveBeenCalledTimes(2);
+    expect(destinationPrisma.$executeRaw).toHaveBeenCalledTimes(3);
   });
 
   it('keeps references into a cycle while omitting the cycle itself', async () => {

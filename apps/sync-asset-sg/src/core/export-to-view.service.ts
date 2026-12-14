@@ -121,6 +121,10 @@ export class ExportToViewService {
 
     await this.exportItems();
 
+    // The migrations seed a default "Sync" workgroup with its own id. It would otherwise block the export of the
+    // source workgroup with the same id (or name), since existing rows are skipped.
+    await this.destinationPrisma.$executeRaw`DELETE FROM "workgroup" WHERE "name" = 'Sync'`;
+
     const workgroupIds = [...new Set(publicAssets.map((item) => item.workgroupId))];
     await this.export('workgroup', 'id', workgroupIds);
 
