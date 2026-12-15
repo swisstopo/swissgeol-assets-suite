@@ -326,7 +326,10 @@ describe('ExportToViewService.exportFiles', () => {
 describe('ExportToViewService.exportToView', () => {
   it('verifies the outer batch flow calls exportFiles after exportAssets', async () => {
     // Drive the outer batch loop with a single public asset while stubbing every heavy collaborator.
-    const destinationPrisma = { $executeRaw: jest.fn().mockResolvedValue(0) } as any;
+    const destinationPrisma = {
+      $executeRaw: jest.fn().mockResolvedValue(0),
+      workgroup: { deleteMany: jest.fn() },
+    } as any;
     const service = new ExportToViewService({} as any, destinationPrisma);
 
     const order: string[] = [];
@@ -351,7 +354,13 @@ describe('ExportToViewService.exportToView', () => {
   });
 
   it('exports the distinct workgroups of eligible assets from several workgroups', async () => {
-    const service = new ExportToViewService({} as any, { $executeRaw: jest.fn().mockResolvedValue(0) } as any);
+    const service = new ExportToViewService(
+      {} as any,
+      {
+        $executeRaw: jest.fn().mockResolvedValue(0),
+        workgroup: { deleteMany: jest.fn() },
+      } as any,
+    );
     jest.spyOn(service as any, 'findPublicAssetIds').mockResolvedValue([
       { assetId: 1, workgroupId: 1, publishData: publishData() },
       { assetId: 2, workgroupId: 2, publishData: publishData() },
@@ -370,13 +379,16 @@ describe('ExportToViewService.exportToView', () => {
     expect(exportAssets).toHaveBeenCalledWith([1, 2, 3, 4]);
   });
 
-  it('removes the migration-seeded Sync workgroup before exporting the source workgroups', async () => {
+  it('removes the migration-seeded workgroups before exporting the source workgroups', async () => {
     const order: string[] = [];
-    const executeRaw = jest.fn().mockImplementation(async (strings: TemplateStringsArray) => {
-      order.push(strings.join('?').trim());
-      return 0;
-    });
-    const service = new ExportToViewService({} as any, { $executeRaw: executeRaw } as any);
+    const deleteMany = jest.fn().mockImplementation(async () => void order.push('delete workgroups'));
+    const service = new ExportToViewService(
+      {} as any,
+      {
+        $executeRaw: jest.fn().mockResolvedValue(0),
+        workgroup: { deleteMany },
+      } as any,
+    );
     jest
       .spyOn(service as any, 'findPublicAssetIds')
       .mockResolvedValue([{ assetId: 1, workgroupId: 1, publishData: publishData() }]);
@@ -388,9 +400,8 @@ describe('ExportToViewService.exportToView', () => {
 
     await service.exportToView();
 
-    const deleteIndex = order.indexOf(`DELETE FROM "workgroup" WHERE "name" = 'Sync'`);
-    expect(deleteIndex).toBeGreaterThanOrEqual(0);
-    expect(deleteIndex).toBeLessThan(order.indexOf('export workgroup'));
+    expect(order.indexOf('delete workgroups')).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf('delete workgroups')).toBeLessThan(order.indexOf('export workgroup'));
   });
 
   it('completes without exporting workgroups or assets when no asset is eligible', async () => {
@@ -399,7 +410,7 @@ describe('ExportToViewService.exportToView', () => {
     const sourcePrisma = { workgroup: { findMany: workgroupFindMany } } as any;
     const destinationPrisma = {
       $executeRaw: jest.fn().mockResolvedValue(0),
-      workgroup: { createMany: workgroupCreateMany },
+      workgroup: { createMany: workgroupCreateMany, deleteMany: jest.fn() },
     } as any;
     const service = new ExportToViewService(sourcePrisma, destinationPrisma);
     jest.spyOn(service as any, 'findPublicAssetIds').mockResolvedValue([]);
@@ -436,7 +447,10 @@ describe('ExportToViewService.findPublicAssetIds', () => {
   });
 
   it('exports the asset kinds of each batch after the assets they belong to', async () => {
-    const destinationPrisma = { $executeRaw: jest.fn().mockResolvedValue(0) } as any;
+    const destinationPrisma = {
+      $executeRaw: jest.fn().mockResolvedValue(0),
+      workgroup: { deleteMany: jest.fn() },
+    } as any;
     const service = new ExportToViewService({} as any, destinationPrisma);
 
     const calls: unknown[][] = [];
@@ -539,6 +553,7 @@ describe('ExportToViewService main asset references', () => {
 
     const destinationPrisma = {
       $executeRaw: jest.fn().mockResolvedValue(0),
+      workgroup: { deleteMany: jest.fn() },
       asset: {
         createMany: jest.fn(async ({ data }: { data: Array<{ assetId: number; assetMainId: number | null }> }) => {
           if (options.failCreateOnCall === createdBatches.length + 1) {
@@ -698,7 +713,7 @@ describe('ExportToViewService main asset references', () => {
       ]),
     );
     expect(exportSiblings).toHaveBeenCalled();
-    expect(destinationPrisma.$executeRaw).toHaveBeenCalledTimes(3);
+    expect(destinationPrisma.$executeRaw).toHaveBeenCalledTimes(2);
   });
 
   it('keeps references into a cycle while omitting the cycle itself', async () => {
@@ -831,6 +846,7 @@ describe('ExportToViewService main asset references', () => {
 
     const destinationPrisma = {
       $executeRaw: jest.fn().mockResolvedValue(0),
+      workgroup: { deleteMany: jest.fn() },
       asset: {
         createMany: jest.fn(async ({ data }: { data: Array<{ assetId: number; assetMainId: number | null }> }) => {
           if (options.failCreateOnCall === createdBatches.length + 1) {
@@ -990,7 +1006,7 @@ describe('ExportToViewService main asset references', () => {
       ]),
     );
     expect(exportSiblings).toHaveBeenCalled();
-    expect(destinationPrisma.$executeRaw).toHaveBeenCalledTimes(3);
+    expect(destinationPrisma.$executeRaw).toHaveBeenCalledTimes(2);
   });
 
   it('keeps references into a cycle while omitting the cycle itself', async () => {
