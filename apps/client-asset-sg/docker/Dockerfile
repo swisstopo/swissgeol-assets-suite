@@ -25,7 +25,7 @@ RUN --mount=type=secret,id=github_token \
 # final image build
 # Pinned to the current patched release (nginx.org/en/security_advisories.html).
 # Uses the unprivileged variant so the container never runs as root (port 8080 instead of 80).
-FROM nginx/nginx-unprivileged:1.31.9-alpine3.24
+FROM nginx/nginx-unprivileged:1.31.10-alpine3.24
 
 ARG APP_VERSION
 ENV APP_VERSION=${APP_VERSION}
