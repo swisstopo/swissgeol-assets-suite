@@ -2,8 +2,12 @@
 
 ## [Unreleased]
 
+## v.1.24.0
+
 ### Added
 
+- File formats are now stored per file instead of per asset and can be edited for each file in the asset editor. The formats of an asset are derived from its files, and are shown in the asset views, indexed for search, exported, and preserved during synchronization. Mixed formats are detected automatically. The migration moves existing asset formats to their files; after deploying, a full Elasticsearch reindex is needed.
+- Opening an asset or resource that does not exist now returns a "not found" error and redirects to the parent page where applicable. Invalid IDs are rejected with a validation error.
 - An asset can now have multiple asset types. The "Type" field in the editor is a checkbox multiselect like "Language", and the search details, the result table, the CSV export and the GeoPackage export show every selected type. Existing assets keep their current type.
 - The map has a new "Workflow status" layer that colors assets by their workflow status (Draft, In review, Reviewed, Requested changes, Published). After deploying, a full Elasticsearch reindex is needed for the colors to show up.
 
@@ -12,6 +16,25 @@
 - The API and the search index now use `kindCodes` (a list) instead of `kindCode` for the asset types of an asset. After deploying, a full Elasticsearch reindex must take place, otherwise searching and filtering by asset type returns no results until it has run.
 - Synchronization (`sync-extern` and `export-to-view`) copies all asset types of an asset. Both databases must be migrated before the next synchronization.
 - The nightly PROD to PROD-View sync now publishes released assets of all workgroups instead of only swisstopo. The `SOURCE_WORKGROUP_IDS` / `DESTINATION_WORKGROUP_IDS` settings were removed.
+- The search result list shows asset types and topics one per line, truncated with an ellipsis.
+- In the asset viewer, the file format and page count are shown in a second row, and the page count is always displayed.
+
+### Fixed
+
+- Aborting a PDF preview now releases the underlying S3 connections.
+- Synchronization inserts main assets before their child assets.
+- Synchronization to the view database clears the seeded workgroups before exporting workgroups.
+
+## v.1.23.2
+
+### Security
+
+- Pinned the nginx base image of the client and added Dependabot tracking for Docker images.
+- Set `-XX:-UseBASE64Intrinsics` to avoid the Java vulnerability (java4shell).
+
+### Changed
+
+- The storage class is now configurable per environment.
 
 ## v.1.23.1
 
